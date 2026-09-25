@@ -3,9 +3,10 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils import timezone
+
+from fee_management_project.email_service import send_email
 
 from .models import FeePayment, Notification
 
@@ -38,14 +39,13 @@ def _send_notification(*, student, notification_type, subject, context, related_
     try:
         text_content = render_to_string(context["text_template"], context)
         html_content = render_to_string(context["html_template"], context)
-        email = EmailMultiAlternatives(
-            subject,
-            text_content,
-            settings.DEFAULT_FROM_EMAIL,
-            [student.email],
+        sent_count = send_email(
+            subject=subject,
+            text_content=text_content,
+            html_content=html_content,
+            from_email=settings.DEFAULT_FROM_EMAIL,
+            recipients=[student.email],
         )
-        email.attach_alternative(html_content, "text/html")
-        sent_count = email.send(fail_silently=False)
         if sent_count != 1:
             raise RuntimeError("Email backend did not accept the message.")
     except Exception as error:

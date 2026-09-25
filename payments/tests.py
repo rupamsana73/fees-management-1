@@ -438,7 +438,7 @@ class NotificationTests(TestCase):
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_payment_email_failure_does_not_rollback_payment(self):
         self.client.force_login(self.admin)
-        with patch("payments.notifications.EmailMultiAlternatives.send", side_effect=RuntimeError("SMTP unavailable")):
+        with patch("fee_management_project.email_service.EmailMultiAlternatives.send", side_effect=RuntimeError("SMTP unavailable")):
             response = self.client.post(
                 reverse("payment-add"),
                 {
@@ -505,7 +505,7 @@ class NotificationTests(TestCase):
             notification_type=Notification.NotificationType.FEE_REMINDER
         ).update(sent_at=timezone.now() - timedelta(days=8))
 
-        with patch("payments.notifications.EmailMultiAlternatives.send", side_effect=RuntimeError("SMTP unavailable")):
+        with patch("fee_management_project.email_service.EmailMultiAlternatives.send", side_effect=RuntimeError("SMTP unavailable")):
             call_command("send_fee_reminders")
         self.assertEqual(Notification.objects.filter(status=Notification.Status.FAILED).count(), 1)
 
@@ -536,7 +536,7 @@ class NotificationTests(TestCase):
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_admin_can_retry_failed_reminder(self):
-        with patch("payments.notifications.EmailMultiAlternatives.send", side_effect=RuntimeError("SMTP unavailable")):
+        with patch("fee_management_project.email_service.EmailMultiAlternatives.send", side_effect=RuntimeError("SMTP unavailable")):
             failed = send_fee_reminder(self.student)
 
         self.assertEqual(failed.status, Notification.Status.FAILED)

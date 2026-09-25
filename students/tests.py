@@ -1,7 +1,6 @@
 from unittest.mock import patch
 
 from django.core import mail
-from django.core.mail import EmailMultiAlternatives
 from django.conf import settings
 from django.test import TestCase
 from django.test import override_settings
@@ -106,7 +105,7 @@ class StudentOnboardingTests(TestCase):
         self.assertEqual(_send_credentials_email(request, student, username, password), 1)
         self.assertEqual(mail.outbox[-1].to, ["asha@example.com"])
 
-    @patch("students.views.EmailMultiAlternatives.send", return_value=0)
+    @patch("fee_management_project.email_service.EmailMultiAlternatives.send", return_value=0)
     def test_zero_message_result_is_reported_as_email_failure(self, send_email):
         student, username, password = create_student_with_account(self.valid_payload())
         request = self.client.get(reverse("student-list")).wsgi_request
@@ -115,7 +114,7 @@ class StudentOnboardingTests(TestCase):
             _send_credentials_email(request, student, username, password)
         send_email.assert_called_once_with(fail_silently=False)
 
-    @patch("students.views.EmailMultiAlternatives.send", side_effect=RuntimeError("SMTP unavailable"))
+    @patch("fee_management_project.email_service.EmailMultiAlternatives.send", side_effect=RuntimeError("SMTP unavailable"))
     def test_email_failure_keeps_student_and_exposes_credentials_once(self, send_email):
         response = self.client.post(reverse("student-add"), self.valid_payload())
 
@@ -169,7 +168,7 @@ class StudentOnboardingTests(TestCase):
         self.assertTrue(student.user.check_password(new_password))
         self.assertContains(self.client.get(reverse("student-list")), "Student created successfully")
 
-    @patch("students.views.EmailMultiAlternatives.send", return_value=1)
+    @patch("fee_management_project.email_service.EmailMultiAlternatives.send", return_value=1)
     def test_resend_client_request_reaches_real_email_send(self, send_email):
         student, _, _ = create_student_with_account(self.valid_payload())
 

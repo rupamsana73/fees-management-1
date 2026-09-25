@@ -1,7 +1,6 @@
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.mail import EmailMultiAlternatives
 from django.db import transaction
 from django.db.models import DecimalField, ExpressionWrapper, F, Prefetch, Sum, Value
 from django.db.models.functions import Coalesce
@@ -16,6 +15,7 @@ from users.audit import record_audit
 from users.models import AuditLog
 from payments.models import Notification
 from payments.notifications import NoPendingFeeError, ReminderCooldownError, send_fee_reminder
+from fee_management_project.email_service import send_email
 
 from .decorators import admin_required
 from .forms import AddStudentForm, StudentForm
@@ -37,14 +37,13 @@ def _send_credentials_email(request, student, username, password):
     }
     html_content = render_to_string("emails/student_credentials.html", context)
     text_content = render_to_string("emails/student_credentials.txt", context)
-    email = EmailMultiAlternatives(
-        "FeeFlow - Your Student Account Credentials",
-        text_content,
-        settings.DEFAULT_FROM_EMAIL,
-        [student.email],
+    sent_count = send_email(
+        subject="FeeFlow - Your Student Account Credentials",
+        text_content=text_content,
+        html_content=html_content,
+        from_email=settings.DEFAULT_FROM_EMAIL,
+        recipients=[student.email],
     )
-    email.attach_alternative(html_content, "text/html")
-    sent_count = email.send(fail_silently=False)
     if sent_count != 1:
         raise RuntimeError("The email backend did not accept the credential email.")
     logger.info(
