@@ -3,21 +3,16 @@
   "installCommand": "echo 'Static assets only'",
   "buildCommand": "mkdir -p dist/static && cp -R static/. dist/static/",
   "outputDirectory": "dist",
-  "rewrites": [
+  "routes": [
     {
-      "source": "/:path*",
-      "destination": "https://fees-management-1.onrender.com/:path*"
-    }
-  ],
-  "headers": [
+      "handle": "filesystem"
+    },
     {
-      "source": "/:path*",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "private, no-store"
-        }
-      ]
+      "src": "/(.*)",
+      "dest": "https://fees-management-1.onrender.com/$1",
+      "headers": {
+        "Cache-Control": "private, no-store"
+      }
     }
   ]
 }
