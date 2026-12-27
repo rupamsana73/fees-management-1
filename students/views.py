@@ -142,6 +142,7 @@ def student_add(request):
             "email": form.cleaned_data["email"],
             "phone": form.cleaned_data.get("phone", ""),
             "course": form.cleaned_data.get("course", ""),
+            "monthly_fee": form.cleaned_data["monthly_fee"],
             "total_fee": form.cleaned_data["total_fee"],
             "admission_date": form.cleaned_data.get("admission_date"),
             "status": form.cleaned_data.get("status", Student.Status.ACTIVE),

@@ -249,7 +249,7 @@
 				{% for payment in payment_rows %}
 					<tr>
 						<td><a href="{{ payment.student_url }}">{{ payment.receipt_number }}</a></td>
-						<td>{{ payment.payment_date|date:"d M Y" }}</td>
+						<td>{{ payment.payment_date|date:"d M Y" }}<small class="d-block muted-text">For {{ payment.fee_month }}</small></td>
 						<td>{{ payment.student_name }}</td>
 						<td>{{ payment.course }}</td>
 						<td>{{ payment.amount_paid|floatformat:2 }}</td>

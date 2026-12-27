@@ -95,6 +95,7 @@ def send_payment_confirmation(payment, *, existing=None):
     context = {
         "student_name": student.name,
         "student_id": student.student_id,
+        "fee_month": payment.month,
         "payment_amount": payment.amount_paid,
         "payment_date": payment.payment_date,
         "payment_method": payment.payment_method or "Cash",

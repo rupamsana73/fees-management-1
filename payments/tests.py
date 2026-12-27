@@ -33,7 +33,7 @@ class PaymentReceiptTests(TestCase):
                 "name": "Alice Student",
                 "email": "alice@example.com",
                 "course": "Computer Science",
-                "total_fee": "1200.00",
+                "total_fee": "1200.00", "monthly_fee": "100.00",
                 "phone": "9876543210",
                 "admission_date": "2026-09-10",
                 "status": "active",
@@ -62,7 +62,7 @@ class PaymentReceiptTests(TestCase):
             {
                 "student": self.student.pk,
                 "amount_paid": "-10.00",
-                "month": "September 2026",
+                "month": "October", "year": "2026",
                 "payment_method": "Cash",
             },
         )
@@ -83,8 +83,8 @@ class PaymentReceiptTests(TestCase):
             reverse("payment-add"),
             {
                 "student": self.student.pk,
-                "amount_paid": "50.00",
-                "month": "September 2026",
+                "amount_paid": "100.00",
+                "month": "October", "year": "2026",
                 "payment_method": "UPI",
                 "transaction_id": "TXN-DUPLICATE",
             },
@@ -127,8 +127,8 @@ class PaymentReceiptTests(TestCase):
             reverse("payment-add"),
             {
                 "student": self.student.pk,
-                "amount_paid": "50.00",
-                "month": "September 2026",
+                "amount_paid": "100.00",
+                "month": "October", "year": "2026",
                 "payment_method": "UPI",
                 "transaction_id": "TXN-RACE",
             },
@@ -408,7 +408,7 @@ class NotificationTests(TestCase):
             name="Reminder Student",
             email="reminder@example.com",
             course="Physics",
-            total_fee=Decimal("1000.00"),
+            total_fee=Decimal("1000.00"), monthly_fee=Decimal("250.00"),
         )
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -420,7 +420,7 @@ class NotificationTests(TestCase):
             {
                 "student": self.student.pk,
                 "amount_paid": "250.00",
-                "month": "September 2026",
+                "month": "October", "year": "2026",
                 "payment_method": "UPI",
                 "transaction_id": "PAY-300",
                 "remarks": "Tuition",
@@ -448,8 +448,8 @@ class NotificationTests(TestCase):
                 reverse("payment-add"),
                 {
                     "student": self.student.pk,
-                    "amount_paid": "200.00",
-                    "month": "September 2026",
+                    "amount_paid": "250.00",
+                    "month": "October", "year": "2026",
                     "payment_method": "Cash",
                     "transaction_id": "PAY-FAIL",
                     "remarks": "Failure test",

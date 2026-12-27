@@ -87,6 +87,7 @@ def create_student_with_account(form_data, *, send_email_callback=None):
         phone=phone,
         course=course,
         total_fee=total_fee,
+        monthly_fee=form_data.get("monthly_fee"),
         admission_date=admission_date,
         status=status,
     )

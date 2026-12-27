@@ -25,6 +25,7 @@ class Student(models.Model):
     phone = models.CharField(max_length=30, blank=True, default="")
     course = models.CharField(max_length=255, blank=True)
     total_fee = models.DecimalField(max_digits=12, decimal_places=2)
+    monthly_fee = models.DecimalField(max_digits=12, decimal_places=2, null=True)
     admission_date = models.DateField(default=date.today, blank=True, null=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.ACTIVE)
 

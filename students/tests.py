@@ -49,7 +49,7 @@ class StudentOnboardingTests(TestCase):
             "email": "asha@example.com",
             "phone": "555-0100",
             "course": "Computer Science",
-            "total_fee": "1200.00",
+            "total_fee": "1200.00", "monthly_fee": "100.00",
             "admission_date": "2026-09-09",
             "status": "active",
         }
@@ -225,10 +225,10 @@ class StudentOnboardingTests(TestCase):
         self.client.force_login(self.admin)
         payment_response = self.client.post(
             reverse("payment-add"),
-            {"student": student.pk, "amount_paid": "250.00", "month": "September 2026", "remarks": "Initial payment"},
+            {"student": student.pk, "amount_paid": "100.00", "month": "September", "year": "2026", "remarks": "Initial payment"},
         )
         self.assertRedirects(payment_response, reverse("student-list"))
-        self.assertEqual(FeePayment.objects.get(student=student).amount_paid, 250)
+        self.assertEqual(FeePayment.objects.get(student=student).amount_paid, 100)
 
     @override_settings(HOSTED_EMAIL=True, BREVO_API_KEY="")
     @patch("fee_management_project.email_service.EmailMultiAlternatives.send")

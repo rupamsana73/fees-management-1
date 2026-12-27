@@ -248,7 +248,7 @@ class StaffManagementAndAuditTests(TestCase):
                 "email": student_profile.email,
                 "phone": "",
                 "course": student_profile.course,
-                "total_fee": "1000.00",
+                "total_fee": "1000.00", "monthly_fee": "100.00",
                 "admission_date": "2026-09-10",
                 "status": "inactive",
             },

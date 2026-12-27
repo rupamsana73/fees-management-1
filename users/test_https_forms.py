@@ -43,7 +43,7 @@ class SecureFormTests(TestCase):
         self.client.force_login(self.teacher)
         email = 'welcome@example.invalid'
         added = self.submit('/students/add/', '/students/add/', name='QA Student', email=email,
-                            course='Math', total_fee='500', admission_date='2026-01-01', status='active')
+                            course='Math', total_fee='500', monthly_fee='100', admission_date='2026-01-01', status='active')
         self.assertEqual(added.url, '/students/')
         self.assertTrue(MailJob.objects.filter(kind='welcome', user__email=email).exists())
         self.client.logout()

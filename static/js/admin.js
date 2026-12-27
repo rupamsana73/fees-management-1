@@ -129,21 +129,45 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
-    const studentSelect = document.getElementById("id_student");
-    const amountInput = document.getElementById("id_amount_paid");
-    const pendingPreview = document.querySelector("[data-pending-preview]");
-    const updatePendingPreview = () => {
-        const selected = studentSelect?.selectedOptions[0];
-        const pending = Number(selected?.dataset.pending);
-        const amount = Number(amountInput?.value || 0);
-        if (!selected?.value || Number.isNaN(pending)) {
-            if (pendingPreview) pendingPreview.textContent = "—";
-            return;
+    if (document.getElementById("monthly-payment")) {
+        const byId = id => document.getElementById(id);
+        const student = byId("id_student"), month = byId("id_month"), year = byId("id_year");
+        const search = byId("find-student"), amount = byId("id_amount_paid");
+        const options = Array.from(student.options).slice(1);
+        const paid = JSON.parse(byId("paid-months").textContent);
+        const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+        function refreshFee() {
+            const selected = student.selectedOptions[0];
+            const fee = Number(selected?.dataset.fee);
+            const balance = Number(selected?.dataset.pending);
+            const months = paid[student.value] || [];
+            for (const option of month.options) {
+                const settled = months.includes(option.value + " " + year.value);
+                option.textContent = option.value + (settled ? " — Paid" : "");
+            }
+            const settled = months.includes(month.value + " " + year.value);
+            const issue = !student.value ? (student.options.length === 1 ? "No matching student" : "Select a student")
+                : !fee ? "Set a monthly fee first" : settled ? "Already paid for this month"
+                : balance < fee ? "Insufficient outstanding balance" : "";
+            amount.value = fee > 0 ? fee.toFixed(2) : "";
+            byId("record-fee").disabled = Boolean(issue);
+            byId("fee-state").textContent = issue || month.value + " " + year.value + " · One full month";
+            byId("edit-plan").hidden = !student.value;
+            byId("edit-plan").href = selected?.dataset.edit || "";
+            document.querySelector("[data-pending-preview]").textContent =
+                student.value ? money.format(issue ? balance : balance - fee) : "—";
         }
-        if (pendingPreview) pendingPreview.textContent = Math.max(pending - amount, 0).toFixed(2);
-    };
-    studentSelect?.addEventListener("change", updatePendingPreview);
-    amountInput?.addEventListener("input", updatePendingPreview);
+        search.addEventListener("input", () => {
+            const query = search.value.trim().toLowerCase();
+            const matches = options.filter(o => o.textContent.toLowerCase().includes(query));
+            student.replaceChildren(student.options[0], ...matches);
+            student.value = query && matches.length === 1 ? matches[0].value : "";
+            refreshFee();
+        });
+        [student, month, year].forEach(control => control.addEventListener("change", refreshFee));
+        window.addEventListener("pageshow", refreshFee);
+        refreshFee();
+    }
 
     document.querySelectorAll("[data-sort-table]").forEach((table) => {
         const headers = [...table.querySelectorAll("th[data-sort-key]")];

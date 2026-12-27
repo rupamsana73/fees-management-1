@@ -9,6 +9,7 @@ Your fee payment has been recorded successfully.
 
 Student Name: {{ student_name }}
 Student ID: {{ student_id }}
+Fee Month: {{ fee_month }}
 Payment Amount: ₹{{ payment_amount|floatformat:2 }}
 Payment Date: {{ payment_date|date:"d F Y" }}
 Payment Method: {{ payment_method }}

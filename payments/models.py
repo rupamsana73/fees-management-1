@@ -14,6 +14,7 @@ class FeePayment(models.Model):
     )
     amount_paid = models.DecimalField(max_digits=12, decimal_places=2)
     payment_date = models.DateField(auto_now_add=True)
+    fee_period = models.DateField(null=True, editable=False)  # First day, null for legacy receipts
     month = models.CharField(max_length=50)
     payment_method = models.CharField(max_length=50, blank=True, default="Cash")
     transaction_id = models.CharField(max_length=120, blank=True, default="")
@@ -22,6 +23,7 @@ class FeePayment(models.Model):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(fields=("student", "fee_period"), name="one_student_payment_per_month"),
             models.UniqueConstraint(
                 fields=("transaction_id",),
                 condition=~models.Q(transaction_id=""),

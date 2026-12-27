@@ -3,16 +3,30 @@ from django import forms
 from .models import Student
 
 
-class AddStudentForm(forms.ModelForm):
+class FeePlanForm(forms.ModelForm):
+    def clean(self):
+        data = super().clean()
+        total, fee = data.get("total_fee"), data.get("monthly_fee")
+        if fee is not None and fee <= 0:
+            self.add_error("monthly_fee", "Monthly fee must be greater than zero.")
+        elif total is not None and fee:
+            paid = self.instance.paid if self.instance.pk else 0
+            if total <= 0 or total < paid or (total - paid) % fee:
+                self.add_error("total_fee", "After previous payments, the balance must cover a whole number of monthly fees.")
+        return data
+
+
+class AddStudentForm(FeePlanForm):
     class Meta:
         model = Student
-        fields = ("name", "email", "phone", "course", "total_fee", "admission_date", "status")
+        fields = ("name", "email", "phone", "course", "total_fee", "monthly_fee", "admission_date", "status")
         labels = {
             "name": "Full Name",
             "email": "Email",
             "phone": "Phone",
             "course": "Course",
             "total_fee": "Total Fee",
+            "monthly_fee": "Monthly fee (₹)",
             "admission_date": "Admission Date",
             "status": "Status",
         }
@@ -21,6 +35,7 @@ class AddStudentForm(forms.ModelForm):
             "email": forms.EmailInput(attrs={"class": "form-control", "placeholder": "student@example.com"}),
             "phone": forms.TextInput(attrs={"class": "form-control", "placeholder": "Optional phone number"}),
             "course": forms.TextInput(attrs={"class": "form-control", "placeholder": "e.g. B.Sc Computer Science"}),
+            "monthly_fee": forms.NumberInput(attrs={"class": "form-control", "min": "0.01", "step": "0.01"}),
             "total_fee": forms.NumberInput(attrs={"class": "form-control", "step": "0.01", "placeholder": "0.00"}),
             "admission_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
             "status": forms.Select(attrs={"class": "form-select"}),
@@ -54,16 +69,17 @@ class AddStudentForm(forms.ModelForm):
             raise forms.ValidationError("A student with this email already exists.")
         return email.lower()
 
-class StudentForm(forms.ModelForm):
+class StudentForm(FeePlanForm):
     class Meta:
         model = Student
-        fields = ("name", "email", "phone", "course", "total_fee", "admission_date", "status")
+        fields = ("name", "email", "phone", "course", "total_fee", "monthly_fee", "admission_date", "status")
         labels = {
             "name": "Full Name",
             "email": "Email",
             "phone": "Phone",
             "course": "Course",
             "total_fee": "Total Fee",
+            "monthly_fee": "Monthly fee (₹)",
             "admission_date": "Admission Date",
             "status": "Status",
         }
@@ -72,6 +88,7 @@ class StudentForm(forms.ModelForm):
             "email": forms.EmailInput(attrs={"class": "form-control"}),
             "phone": forms.TextInput(attrs={"class": "form-control"}),
             "course": forms.TextInput(attrs={"class": "form-control"}),
+            "monthly_fee": forms.NumberInput(attrs={"class": "form-control", "min": "0.01", "step": "0.01"}),
             "total_fee": forms.NumberInput(attrs={"class": "form-control", "step": "0.01"}),
             "admission_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
             "status": forms.Select(attrs={"class": "form-select"}),

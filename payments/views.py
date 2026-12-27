@@ -33,14 +33,22 @@ from .notifications import send_fee_reminder, send_payment_confirmation
 @login_required
 @admin_required
 def payment_add(request):
-    form = FeePaymentForm(request.POST or None)
-    if request.method == "POST" and form.is_valid():
+    form = FeePaymentForm(request.POST if request.method == "POST" else None,
+                          initial={"student": request.GET.get("student", "")})
+    if request.method == "POST":
         try:
             with transaction.atomic():
+                # Lock the student's current fee plan before validating the balance.
+                form.fields["student"].queryset = Student.objects.select_for_update()
+                if not form.is_valid():
+                    return payment_page(request, form)
                 payment = form.save()
                 note = send_payment_confirmation(payment)
         except IntegrityError:
-            form.add_error("transaction_id", "This transaction ID has already been recorded.")
+            if FeePayment.objects.filter(student_id=form.instance.student_id, fee_period=form.instance.fee_period).exists():
+                form.add_error("month", "This month is already paid. Choose another month.")
+            else:
+                form.add_error("transaction_id", "This transaction ID has already been recorded.")
         else:
             if note.status == "FAILED":
                 messages.warning(request, "Payment saved. Email not sent. Check notification history.")
@@ -55,16 +63,25 @@ def payment_add(request):
             )
             return redirect("student-list")
 
-    students = Student.objects.annotate(
+    return payment_page(request, form)
+
+
+def payment_page(request, form):
+    students = Student.objects.order_by("name", "student_id").annotate(
         paid_total=Coalesce(
             Sum("payments__amount_paid"),
             Value(Decimal("0.00")),
             output_field=DecimalField(max_digits=12, decimal_places=2),
         )
     )
+    paid_months = {}
+    for pk, label in FeePayment.objects.values_list("student_id", "month"):
+        paid_months.setdefault(pk, []).append(label)
     for student in students:
         student.pending_total = student.total_fee - student.paid_total
-    return render(request, "payments/payment_form.html", {"form": form, "students": students})
+    return render(request, "payments/payment_form.html", {
+        "form": form, "students": students, "paid_months": paid_months,
+    })
 
 
 @login_required
@@ -127,6 +144,7 @@ def payment_receipt_pdf(request, payment_id):
         ("Course:", payment.student.course),
         ("Email:", payment.student.email),
         ("Phone:", payment.student.phone),
+        ("Fee Month:", payment.month),
         ("Amount Paid:", f"₹{payment.amount_paid:,.2f}"),
         ("Payment Method:", payment.payment_method or "Cash"),
         ("Transaction ID:", payment.transaction_id or "—"),
@@ -311,6 +329,7 @@ def build_report_context(request):
     payment_rows = [{
         "id": payment.pk,
         "receipt_number": payment.receipt_number,
+        "fee_month": payment.month,
         "payment_date": payment.payment_date,
         "student_name": payment.student.name,
         "student_id": payment.student.student_id,
@@ -370,9 +389,9 @@ def reports_csv(request):
     response = HttpResponse(content_type="text/csv; charset=utf-8")
     response["Content-Disposition"] = 'attachment; filename="FeeFlow_Report.csv"'
     writer = csv.writer(response)
-    writer.writerow(["Receipt Number", "Payment Date", "Student Name", "Student ID", "Course", "Amount Paid", "Payment Method", "Transaction Reference", "Status"])
+    writer.writerow(["Receipt Number", "Payment Date", "Student Name", "Student ID", "Course", "Amount Paid", "Payment Method", "Transaction Reference", "Status", "Fee Month"])
     for row in rows:
-        writer.writerow([row["receipt_number"], row["payment_date"].isoformat(), row["student_name"], row["student_id"], row["course"], f'{row["amount_paid"]:.2f}', row["payment_method"], row["transaction_id"], row["status"]])
+        writer.writerow([row["receipt_number"], row["payment_date"].isoformat(), row["student_name"], row["student_id"], row["course"], f'{row["amount_paid"]:.2f}', row["payment_method"], row["transaction_id"], row["status"], row["fee_month"]])
     return response
 
 
@@ -402,10 +421,10 @@ def reports_excel(request):
     _style_sheet(student_sheet, 7, money_columns=(4, 5, 6), date_columns=(7,))
 
     payment_sheet = workbook.create_sheet("Payment Report")
-    payment_sheet.append(["Receipt Number", "Date", "Student", "Student ID", "Course", "Amount", "Method", "Transaction Reference", "Status"])
+    payment_sheet.append(["Receipt Number", "Date", "Student", "Student ID", "Course", "Amount", "Method", "Transaction Reference", "Status", "Fee Month"])
     for row in context["payment_rows"]:
-        payment_sheet.append([row["receipt_number"], row["payment_date"], row["student_name"], row["student_id"], row["course"], row["amount_paid"], row["payment_method"], row["transaction_id"], row["status"]])
-    _style_sheet(payment_sheet, 9, money_columns=(6,), date_columns=(2,))
+        payment_sheet.append([row["receipt_number"], row["payment_date"], row["student_name"], row["student_id"], row["course"], row["amount_paid"], row["payment_method"], row["transaction_id"], row["status"], row["fee_month"]])
+    _style_sheet(payment_sheet, 10, money_columns=(6,), date_columns=(2,))
 
     for title, rows in (("Course Analytics", context["course_collections"]), ("Payment Method Analytics", context["method_collections"])):
         sheet = workbook.create_sheet(title)
