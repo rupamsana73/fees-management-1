@@ -67,4 +67,9 @@ Screenshots were captured from the original `main` revision and the redesign bra
 
 - Live browser verification against reachable CDN assets and authenticated operational pages remains advisable; automated Django tests passed, but those flows were not all manually walked through.
 - The redesign is ready for review and staging. Production deployment should wait for review and a browser pass in an environment with external asset access.
-- Git commit and pull request details will be recorded after the branch is pushed and the pull request is opened.
+
+## Git details
+
+- Branch: `feature/premium-ui-redesign`
+- Implementation commit: `e69193e` (`feat: redesign FeeFlow UI and motion system`)
+- Pull request: [#1 — Premium FeeFlow UI redesign and motion system](https://github.com/rupamsana73/fees-management-1/pull/1)
