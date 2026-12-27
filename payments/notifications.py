@@ -151,3 +151,20 @@ def send_fee_reminder(student, *, force=False, existing=None):
         subject="FeeFlow - Fee Payment Reminder",
         context=context,
     )
+
+
+def send_correction(payment, *, existing=None):
+    # Never disclose a transfer destination to the original account.
+    student = payment.student
+    replacement = FeePayment.objects.filter(replaces=payment, student=student).first()
+    return _send_notification(
+        student=student, related_payment=payment, existing=existing,
+        notification_type=Notification.NotificationType.PAYMENT_CORRECTION,
+        subject=f"FeeFlow - Payment correction for {payment.month}",
+        context={
+            "student": student, "old": payment, "replacement": replacement,
+            "balance": student.pending,
+            "text_template": "emails/correction.txt",
+            "html_template": "emails/correction.html",
+        },
+    )

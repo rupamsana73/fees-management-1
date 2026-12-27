@@ -29,7 +29,7 @@ from users.models import AuditLog
 
 from .forms import FeePaymentForm
 from .models import FeePayment, Notification
-from .notifications import send_fee_reminder, send_payment_confirmation
+from .notifications import send_fee_reminder, send_payment_confirmation, send_correction
 
 
 @login_required
@@ -182,6 +182,29 @@ def prior_dues(request, pk):
     return redirect("fee-ledger", pk=pk)
 
 
+def cancel_receipt(request, student, payment, *, restore_prior=True):
+    if restore_prior and payment.fee_period and payment.fee_period < billing_start(student):
+        student.prior_dues.get_or_create(period=payment.fee_period, defaults={"amount": payment.amount_paid})
+    payment.voided_at = timezone.now()
+    payment.archived_reference = payment.transaction_id
+    payment.transaction_id = ""
+    payment.save(update_fields=["voided_at", "archived_reference", "transaction_id"])
+    pending = Notification.objects.filter(related_payment=payment, notification_type="PAYMENT_CONFIRMATION",
+                                          status__in=["QUEUED", "FAILED"])
+    remaining = FeePayment.objects.filter(student=student, batch_id=payment.batch_id).first() if payment.batch_id else None
+    if remaining:
+        pending.update(related_payment=remaining)
+    else:
+        pending.update(status="CANCELLED")
+    record_audit(request, AuditLog.Action.PAYMENT_VOIDED, target=payment,
+                 description=f"{student.student_id} · {payment.month} · {payment.receipt_number} cancelled")
+
+
+def email_result(request, *notes):
+    if any(note.status == "FAILED" for note in notes):
+        messages.warning(request, "Correction saved. Check notification history for failed emails.")
+
+
 @login_required
 @admin_required
 @require_POST
@@ -191,20 +214,68 @@ def mark_unpaid(request, pk, payment_id):
     payment = get_object_or_404(FeePayment.objects.select_for_update(), student=student, pk=payment_id)
     if request.POST.get("confirm") != "yes":
         return HttpResponse("Please confirm the correction.", status=400)
-    if payment.fee_period and payment.fee_period < billing_start(student):
-        student.prior_dues.get_or_create(period=payment.fee_period, defaults={"amount": payment.amount_paid})
-    payment.voided_at = timezone.now()
-    payment.save(update_fields=["voided_at"])
-    pending = Notification.objects.filter(related_payment=payment, status__in=["QUEUED", "FAILED"])
-    remaining = FeePayment.objects.filter(student=student, batch_id=payment.batch_id).first() if payment.batch_id else None
-    if remaining:
-        pending.update(related_payment=remaining)
-    else:
-        pending.update(status="CANCELLED")
-    record_audit(request, AuditLog.Action.PAYMENT_VOIDED, target=payment,
-                 description=f"{student.student_id} · {payment.month} · {payment.receipt_number} marked unpaid")
-    messages.success(request, f"{payment.month} marked unpaid. Receipt {payment.receipt_number} cancelled.")
+    cancel_receipt(request, student, payment)
+    email_result(request, send_correction(payment))
+    messages.success(request, f"Receipt {payment.receipt_number} cancelled. Check Monthly fees for the updated balance.")
     return redirect("fee-ledger", pk=pk)
+
+
+@login_required
+@admin_required
+def correct_payment(request, payment_id):
+    old = get_object_or_404(FeePayment.objects.select_related("student"), pk=payment_id)
+    period = old.fee_period or next((r["period"] for r in ledger(old.student) if r["payment"] == old), None)
+    if not period:
+        return HttpResponse("Choose a monthly receipt to correct.", status=400)
+    initial = dict(student=old.student_id, year=period.year, month=month_name[period.month],
+                   amount_paid=old.amount_paid, payment_method=old.payment_method,
+                   transaction_id=old.transaction_id, remarks=old.remarks)
+    form = FeePaymentForm(request.POST if request.method == "POST" else None, initial=initial)
+    form.fields["amount_paid"].widget.attrs.pop("readonly", None)
+    form.fields["amount_paid"].label = "Full fee for the corrected month (₹)"
+    if request.method == "POST":
+        if request.POST.get("confirm") != "yes" or "extra_month" in request.POST:
+            return HttpResponse("Confirm one receipt at a time.", status=400)
+        try:
+            target_id = int(request.POST.get("student", ""))
+            if not 0 < target_id < 2**63:
+                raise ValueError
+        except ValueError:
+            return HttpResponse("Select a student.", status=400)
+        try:
+            with transaction.atomic():
+                # Use a consistent lock order even for simultaneous opposite transfers.
+                locked = {s.pk: s for s in Student.objects.select_for_update().filter(
+                    pk__in=[old.student_id, target_id]).order_by("pk")}
+                source = get_object_or_404(FeePayment.objects.select_for_update(), pk=old.pk)
+                moving = source.student_id != target_id
+                cancel_receipt(request, locked[source.student_id], source, restore_prior=not moving)
+                form.original = source
+                if not form.is_valid():
+                    transaction.set_rollback(True)
+                elif not moving and period == form.lines[0][0] and all(
+                        form.cleaned_data[k] == initial[k] for k in ("payment_method", "transaction_id", "remarks", "amount_paid")):
+                    form.add_error(None, "Change a payment detail before confirming.")
+                    transaction.set_rollback(True)
+                else:
+                    form.instance.payment_date = source.payment_date
+                    form.instance.replaces = source
+                    if not moving:
+                        form.instance.course_at_payment = source.course_at_payment
+                    elif form.instance.remarks == source.remarks:
+                        form.instance.remarks = ""
+                    corrected = form.save_collection()[0]
+                    record_audit(request, AuditLog.Action.PAYMENT_CREATED, target=corrected,
+                                 description=f"Replaces {source.receipt_number} with {corrected.receipt_number}")
+                    notes = [send_correction(source)]
+                    if moving:
+                        notes.append(send_payment_confirmation(corrected))
+                    email_result(request, *notes)
+                    messages.success(request, f"{source.receipt_number} cancelled. {corrected.receipt_number} recorded for {corrected.student}.")
+                    return redirect("fee-ledger", pk=target_id)
+        except IntegrityError:
+            form.add_error(None, "Receipt conflict. Nothing changed. Check the month and transaction ID.")
+    return render(request, "payments/correct.html", {"form": form, "old": old})
 
 
 @login_required
@@ -286,13 +357,16 @@ def notification_retry(request, pk):
     if notification.notification_type == Notification.NotificationType.FEE_REMINDER and notification.student.pending <= 0:
         messages.info(request, "No outstanding monthly fees.")
         return redirect("notification-history")
-    if notification.related_payment_id and notification.related_payment.voided_at:
+    correction = notification.notification_type == Notification.NotificationType.PAYMENT_CORRECTION
+    if not correction and notification.related_payment_id and notification.related_payment.voided_at:
         messages.error(request, "This receipt has been cancelled.")
         return redirect("notification-history")
     if notification.status != Notification.Status.FAILED:
         messages.info(request, "Only failed notifications can be retried.")
         return redirect("notification-history")
-    if notification.notification_type == Notification.NotificationType.PAYMENT_CONFIRMATION and notification.related_payment:
+    if correction and notification.related_payment_id and notification.related_payment.voided_at:
+        retried = send_correction(notification.related_payment)
+    elif notification.notification_type == Notification.NotificationType.PAYMENT_CONFIRMATION and notification.related_payment:
         retried = send_payment_confirmation(notification.related_payment)
     elif notification.notification_type == Notification.NotificationType.FEE_REMINDER:
         retried = send_fee_reminder(notification.student, force=True)

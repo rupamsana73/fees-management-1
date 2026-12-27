@@ -24,6 +24,9 @@ class FeePayment(models.Model):
     amount_paid = models.DecimalField(max_digits=12, decimal_places=2)
     payment_date = models.DateField(default=local_today, editable=False)
     course_at_payment = models.CharField(max_length=255, null=True, editable=False)
+    replaces = models.OneToOneField("self", related_name="replacement", null=True,
+                                   on_delete=models.SET_NULL, editable=False)
+    archived_reference = models.CharField(max_length=120, blank=True, default="", editable=False)
     batch_id = models.UUIDField(null=True, db_index=True, editable=False)
     fee_period = models.DateField(null=True, editable=False)  # First day, null for legacy receipts
     month = models.CharField(max_length=50)
@@ -100,6 +103,7 @@ class FeePayment(models.Model):
 class Notification(models.Model):
     class NotificationType(models.TextChoices):
         PAYMENT_CONFIRMATION = "PAYMENT_CONFIRMATION", "Payment Confirmation"
+        PAYMENT_CORRECTION = "PAYMENT_CORRECTION", "Payment correction"
         FEE_REMINDER = "FEE_REMINDER", "Fee Reminder"
 
     class Status(models.TextChoices):

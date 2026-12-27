@@ -72,6 +72,10 @@ class FeePaymentForm(forms.ModelForm):
                 self.add_error("month", "Choose a year from the list.")
                 return data
             row = rows.get(period)
+            original = getattr(self, "original", None)
+            if original and original.student_id == student.pk and original.fee_period == period:
+                # A change in payment method must not reprice an earlier advance.
+                row = {"payment": None, "amount": original.amount_paid}
             if period > billing.current_month() and not row:
                 if period < first:
                     self.add_error("month", "Advance payments start from admission.")
@@ -94,7 +98,8 @@ class FeePaymentForm(forms.ModelForm):
                 return data
             self.lines.append((period, row["amount"]))
         if amount != sum(value for _, value in self.lines):
-            self.add_error("amount_paid", "The selection or fee changed. Check the amount and submit again.")
+            expected = sum(value for _, value in self.lines)
+            self.add_error("amount_paid", f"Full monthly fees for this selection total ₹{expected:.2f}. Check the amount received.")
         self.instance.fee_period = self.lines[0][0]
         data["month"] = self.instance.fee_period.strftime("%B %Y")
         return data

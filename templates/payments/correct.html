@@ -1,0 +1,23 @@
+{% extends "admin_base.html" %}
+{% block title %}Correct receipt | FeeFlow{% endblock %}
+{% block page_heading %}Edit payment{% endblock %}
+{% block content %}
+<div class="row justify-content-center"><div class="col-12 col-xl-9">
+<div class="page-intro"><div><span class="eyebrow">Original receipt · {{ old.receipt_number }}</span>
+<h1>{{ old.student }}</h1><p>{{ old.month }} · ₹{{ old.amount_paid }} · {{ old.payment_date|date:"d M Y" }}</p></div></div>
+<section class="panel form-panel">
+<h2>Correct this month</h2>
+<p class="muted-text">Only this receipt changes. The date received stays the same. To cancel without replacing it, use Mark unpaid in Monthly fees.</p>
+<form method="post">{% csrf_token %}
+{% if form.errors %}<div class="alert alert-warning" role="alert">Nothing changed. Check the errors below. {{ form.non_field_errors }}</div>{% endif %}
+<div class="form-grid">
+{% for field in form %}<div class="form-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{{ field.errors }}</div>{% endfor %}
+</div>
+<p class="muted-text mt-3">Use the full monthly fee. When switching students, replace any private remarks. Unchanged remarks will be removed.</p>
+<label class="d-block my-2"><input type="checkbox" name="confirm_history" value="yes"> Allow a month before admission if needed.</label>
+<label class="d-block my-2"><input type="checkbox" name="confirm_advance" value="yes"> Allow an advance if the month is in the future.</label>
+<label class="d-block my-3"><input type="checkbox" name="confirm" value="yes" required> I checked the student, month and amount. Cancel the original receipt and email the correction. If the student changes, send the new student a receipt.</label>
+<div class="form-actions"><a class="btn btn-light" href="{% url 'fee-ledger' old.student_id %}">Cancel</a>
+<button type="submit" class="btn btn-primary">Correct payment &amp; notify</button></div>
+</form></section></div></div>
+{% endblock %}

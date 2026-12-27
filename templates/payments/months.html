@@ -63,10 +63,11 @@
     {% if can_manage %}
     <td>
     {% if row.payment %}
+        <a class="btn btn-sm btn-outline-primary" href="{% url 'correct-payment' row.payment.pk %}">Edit payment</a>
         <details><summary>Mark unpaid</summary>
         <form method="post" action="{% url 'mark-unpaid' student.pk row.payment.pk %}">{% csrf_token %}
             <input type="hidden" name="confirm" value="yes">
-            <small>Cancel this receipt? This does not refund money.</small>
+            <small>Cancel this receipt and email the student? No money will be refunded.</small>
             <button class="btn btn-sm btn-outline-danger" type="submit">Confirm unpaid</button>
         </form></details>
     {% elif row.amount %}

@@ -1,0 +1,9 @@
+Hello {{ student.name }},
+
+Your teacher corrected a fee entry for {{ student.student_id }}. Please disregard receipt {{ old.receipt_number }} for {{ old.month }} (₹{{ old.amount_paid|floatformat:2 }}). That receipt has been cancelled.
+{% if replacement %}
+Corrected receipt {{ replacement.receipt_number }} · {{ replacement.month }} · ₹{{ replacement.amount_paid|floatformat:2 }} · {{ replacement.payment_method|default:"Cash" }} · {{ replacement.payment_date|date:"d M Y" }}
+{% endif %}
+Outstanding balance at the time of this notice: ₹{{ balance|floatformat:2 }}.
+This correction updates your fee records only. No money was charged or refunded.
+Please check your monthly fees in FeeFlow or contact your teacher with questions.

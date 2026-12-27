@@ -1,0 +1,9 @@
+<div style="max-width:560px;margin:auto;font:16px/1.6 Arial;color:#202946">
+<h2>Payment correction</h2>
+<p>Hello {{ student.name }},</p>
+<p>Your teacher corrected a fee entry for {{ student.student_id }}. Please disregard the cancelled receipt below.</p>
+<p style="padding:14px;background:#fff2ea">Cancelled · {{ old.receipt_number }}<br>{{ old.month }} · ₹{{ old.amount_paid|floatformat:2 }}</p>
+{% if replacement %}<p style="padding:14px;background:#e4faf2">Corrected receipt · {{ replacement.receipt_number }}<br>{{ replacement.month }} · ₹{{ replacement.amount_paid|floatformat:2 }} · {{ replacement.payment_method|default:"Cash" }} · {{ replacement.payment_date|date:"d M Y" }}</p>{% endif %}
+<p>Outstanding balance at the time of this notice <strong>₹{{ balance|floatformat:2 }}</strong></p>
+<p>This correction updates your fee records only. No money was charged or refunded. Please check your monthly fees in FeeFlow or contact your teacher with questions.</p>
+</div>

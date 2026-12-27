@@ -231,3 +231,69 @@ class MonthlyPaymentTests(TestCase):
         self.assertContains(response, 'value="April" selected')
         self.assertEqual(self.pay(**data, transaction_id='xyz').status_code, 302)
         self.assertEqual(FeePayment.objects.count(), 3)
+
+
+@override_settings(HOSTED_EMAIL=True, BREVO_API_ENABLED=True, BREVO_API_KEY='mock')
+class CorrectionTests(TestCase):
+    def setUp(self):
+        self.client.force_login(User.objects.create_user(username='teacher1', role='teacher'))
+        self.a, self.b = [create_student_with_account(dict(name=name, email=name+'@example.invalid',
+            admission_date=date(2024,1,1), monthly_fee=100))[0] for name in ('Alpha','Beta')]
+        self.old = FeePayment.objects.create(student=self.a, month='January 2024', fee_period=date(2024,1,1),
+            payment_date=date(2024,2,10), amount_paid=100, transaction_id="REF1", remarks='Alpha')
+        self.url = reverse('correct-payment', args=[self.old.pk])
+        self.undo = reverse('mark-unpaid', args=[self.a.pk, self.old.pk])
+
+    def correct(self, **changes):
+        data = dict(student=self.b.pk, year=2024, month='January', amount_paid='100', payment_method='Cash',
+                    transaction_id='REF1', remarks='Alpha', confirm='yes')
+        return self.client.post(self.url, {**data, **changes})
+
+    @patch('payments.notifications.send_email', return_value=1)
+    def test_transfer_and_privacy(self, send):
+        self.assertContains(self.client.get(self.url), 'Correct payment')
+        self.assertEqual(self.correct().status_code,302)
+        new = FeePayment.objects.get()
+        self.assertEqual(new.student, self.b)
+        self.assertEqual(new.replaces, self.old)
+        self.assertEqual(new.payment_date, self.old.payment_date)
+        self.assertEqual(new.transaction_id, 'REF1')
+        self.assertEqual(new.remarks, '')
+        self.assertEqual(self.a.pending, self.b.pending + 100)
+        self.assertEqual(self.correct().status_code,404)
+        self.assertEqual(MailJob.objects.count(),2)
+        process_one()
+        process_one()
+        payloads = {c.kwargs['recipients'][0]:c.kwargs['text_content'] for c in send.call_args_list}
+        self.assertIn(self.old.receipt_number, payloads[self.a.email])
+        self.assertNotIn('Beta',payloads[self.a.email])
+        self.assertNotIn(new.receipt_number,payloads[self.a.email])
+        self.assertIn(new.receipt_number,payloads[self.b.email])
+        self.assertNotIn('Alpha',payloads[self.b.email])
+
+    @patch('payments.notifications.send_email', return_value=1)
+    def test_edit_and_undo(self, send):
+        self.assertEqual(self.correct(student=self.a.pk, month='March').status_code,302)
+        new = FeePayment.objects.get()
+        process_one()
+        self.assertIn(new.receipt_number, send.call_args.kwargs['html_content'])
+        self.assertIn(self.old.receipt_number, send.call_args.kwargs['html_content'])
+        self.client.post(reverse('mark-unpaid',args=[self.a.pk,new.pk]),{'confirm':'yes'})
+        process_one()
+        self.assertEqual(send.call_count,2)
+        self.assertIn('cancelled', send.call_args.kwargs['text_content'])
+        self.assertFalse(FeePayment.objects.exists())
+
+    def test_rejected_correction_keeps_payment(self):
+        self.assertEqual(self.correct(amount_paid=99).status_code,200)
+        self.assertEqual(self.correct(confirm='').status_code,400)
+        FeePayment.objects.create(student=self.b, month='January 2024', fee_period=date(2024,1,1),amount_paid=100)
+        self.assertContains(self.correct(),'already paid')
+        user = self.a.user
+        user.must_change_password = False
+        user.save()
+        self.client.force_login(user)
+        self.assertEqual(self.correct(month='March').status_code,302)
+        self.assertEqual(self.client.post(self.undo,{'confirm':'yes'}).status_code,302)
+        self.assertEqual(FeePayment.objects.get(pk=self.old.pk).transaction_id,'REF1')
+        self.assertFalse(MailJob.objects.exists())

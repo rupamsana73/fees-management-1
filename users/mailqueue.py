@@ -52,7 +52,14 @@ def deliver(job):
         return False
     if note.status == 'SENT':
         return True
-    if job.kind == 'payment' and note.related_payment_id:
+    if note.status == "CANCELLED":
+        return False
+    if job.kind == "payment" and note.notification_type == "PAYMENT_CORRECTION":
+        from payments.notifications import send_correction
+        if not note.related_payment_id or not note.related_payment.voided_at or note.related_payment.student_id != note.student_id:
+            return False
+        send_correction(note.related_payment, existing=note)
+    elif job.kind == 'payment' and note.related_payment_id:
         if note.related_payment.voided_at:
             return False
         send_payment_confirmation(note.related_payment, existing=note)
