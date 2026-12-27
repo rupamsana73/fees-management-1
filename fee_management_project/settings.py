@@ -168,3 +168,26 @@ AUTH_USER_MODEL = "users.User"
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "login"
 LOGOUT_REDIRECT_URL = "login"
+
+# Keep local/offline installations independent of the hosted database.
+if not OFFLINE_MODE and os.getenv("FEEFLOW_DB_HOST"):
+    from django.db.backends.signals import connection_created
+
+    DATABASES["default"] = {
+        "ENGINE": "django.db.backends.postgresql",
+        "NAME": "postgres",
+        "USER": os.environ["FEEFLOW_DB_USER"],
+        "PASSWORD": os.environ["FEEFLOW_DB_PASSWORD"],
+        "HOST": os.environ["FEEFLOW_DB_HOST"],
+        "PORT": "5432",
+        "OPTIONS": {"sslmode": "require", "connect_timeout": 10},
+        "CONN_MAX_AGE": 60,
+        "CONN_HEALTH_CHECKS": True,
+    }
+
+    def select_private_schema(sender, connection, **kwargs):
+        if connection.alias == "default":
+            with connection.cursor() as cursor:
+                cursor.execute("SET search_path TO feeflow")
+
+    connection_created.connect(select_private_schema)
