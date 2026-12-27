@@ -196,3 +196,9 @@ HOSTED_EMAIL = bool(os.getenv("RENDER") or os.getenv("FEEFLOW_DB_HOST"))
 EMAIL_TIMEOUT = 5
 if HOSTED_EMAIL and "BREVO_API_ENABLED" not in os.environ:
     BREVO_API_ENABLED = bool(BREVO_API_KEY)
+
+PASSWORD_RESET_TIMEOUT = 1800
+PUBLIC_ORIGIN = "https://fees-management-1-two.vercel.app"
+SECURE_REFERRER_POLICY = "no-referrer"
+SESSION_COOKIE_HTTPONLY = True
+MIDDLEWARE.append("users.security.AccountGuard")

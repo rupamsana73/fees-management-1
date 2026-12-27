@@ -74,9 +74,10 @@
                     {% if this_month_collection is not None %}
                     <div class="collection-pill"><i class="bi bi-arrow-up-right"></i><span>Total collected this month</span><strong>{{ this_month_collection|floatformat:2 }}</strong></div>
                     {% endif %}
+                    <a href="{% url 'staff-password' %}">Change password</a>
                     <div class="admin-profile">
                         <span class="avatar">{{ user.first_name|first|default:user.username|first|upper }}</span>
-                        <span class="profile-copy"><strong>{{ user.get_full_name|default:user.username }}</strong><small>Administrator</small></span>
+                        <span class="profile-copy"><strong>{{ user.get_full_name|default:user.username }}</strong><small>{{ user.get_role_display }}</small></span>
                     </div>
                 </div>
             </header>

@@ -1,3 +1,4 @@
+from users.mailqueue import scheduled
 import os
 from django.http import HttpResponse
 from django.views.decorators.cache import never_cache
@@ -11,6 +12,7 @@ def revision(request):
 
 
 urlpatterns = [
+    path("tasks/mail/", scheduled),
     path("health/revision/", revision),
     path("admin/", admin.site.urls),
     path("", include("users.urls")),

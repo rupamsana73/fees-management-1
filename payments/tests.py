@@ -140,6 +140,11 @@ class PaymentReceiptTests(TestCase):
 
     def test_student_can_view_own_receipt(self):
         self.client.force_login(self.student.user)
+        for route in ("payment-receipt", "payment-receipt-pdf"):
+            self.assertRedirects(self.client.get(reverse(route, args=[self.payment.pk])), reverse("student-password-change"))
+        self.student.user.must_change_password = False
+        self.student.user.save()
+        self.client.force_login(self.student.user)
         response = self.client.get(reverse("payment-receipt", args=[self.payment.pk]))
 
         self.assertEqual(response.status_code, 200)

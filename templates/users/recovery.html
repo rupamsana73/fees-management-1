@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}{{ heading }} | FeeFlow{% endblock %}
+{% block content %}
+<section class="brand-shell card auth-card text-start"><div class="card-body">
+<p class="brand-text">Fee<span class="brand-accent">Flow</span></p>
+<h1 class="h4 mb-3">{{ heading }}</h1>
+{% if notice %}<p>{{ notice }}</p>{% elif form %}
+<form method="post">{% csrf_token %}{{ form.as_p }}<button class="btn btn-primary w-100">{% if form.email %}Send reset link{% else %}Save new password{% endif %}</button></form>
+{% else %}<p>This link is invalid or expired.</p><a href="{% url 'forgot-password' %}">Request another link</a>{% endif %}
+<a class="d-block mt-3" href="{% url 'login' %}">Back to portal</a>
+</div></section>
+<style>.auth-card input{display:block;width:100%;padding:.65rem;border:1px solid #bbc5d6;border-radius:.6rem}.errorlist{color:#ab2433}.auth-card ul{font-size:.86rem}</style>
+{% endblock %}

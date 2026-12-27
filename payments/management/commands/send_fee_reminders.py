@@ -15,7 +15,7 @@ class Command(BaseCommand):
     help = "Send fee reminders to students with pending balances."
 
     def handle(self, *args, **options):
-        students = Student.objects.annotate(
+        students = Student.objects.filter(status="active", user__is_active=True).annotate(
             paid_total=Coalesce(
                 Sum("payments__amount_paid"),
                 Value(Decimal("0.00")),
@@ -37,6 +37,8 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR(f"Failed {student.student_id}: unexpected reminder error"))
                 continue
 
+            if notification.status == "QUEUED":
+                continue
             if notification.status == Notification.Status.SENT:
                 sent += 1
                 record_audit(None, AuditLog.Action.REMINDER_SENT, target=student, description="Automated fee reminder sent")

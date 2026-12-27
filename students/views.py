@@ -1,6 +1,4 @@
-import secrets
-from django.core.cache import cache
-from django.http import JsonResponse
+from users.mailqueue import queue_link
 from django.views.decorators.cache import never_cache
 from fee_management_project.email_service import _api_enabled
 from django.conf import settings
@@ -51,11 +49,7 @@ def _send_credentials_email(request, student, username, password):
     )
     if sent_count != 1:
         raise RuntimeError("The email backend did not accept the credential email.")
-    logger.info(
-        "Student credential email accepted by the email backend: student_id=%s recipient=%s",
-        student.student_id,
-        student.email,
-    )
+    logger.debug("Student credential operation for pk=%s", student.pk)
     return sent_count
 
 
@@ -64,12 +58,13 @@ def _send_credentials_email(request, student, username, password):
 @never_cache
 def student_list(request):
     students = student_balance_queryset()
+    if settings.HOSTED_EMAIL:
+        from users.models import MailJob
+        if MailJob.objects.filter(kind="welcome", state="failed").exists():
+            messages.warning(request, "Some setup emails failed. Check the email address and use the envelope to send a new link.")
     credentials = request.session.pop("created_student_credentials", None)
-    if credentials and settings.HOSTED_EMAIL and _api_enabled():
-        # A short-lived, single-use handoff to the modal's separate POST.
-        token = secrets.token_hex(24)
-        cache.set(f"delivery:{request.user.pk}:{token}", credentials.copy(), 120)
-        credentials["delivery_token"] = token
+    if settings.HOSTED_EMAIL:
+        credentials = None
     return render(
         request,
         "students/student_list.html",
@@ -96,14 +91,6 @@ def student_balance_queryset():
             output_field=DecimalField(max_digits=12, decimal_places=2),
         )
     ).order_by("name")
-
-
-def _student_created_message(request):
-    credentials = request.session.pop("created_student_credentials", None)
-    if credentials:
-        request.session["student_created_credentials"] = credentials
-        return credentials
-    return None
 
 
 @login_required
@@ -135,7 +122,9 @@ def student_send_fee_reminder(request, pk):
             "A reminder was already sent within the cooldown period. Use resend to override the cooldown.",
         )
     else:
-        if notification.status == Notification.Status.SENT:
+        if notification.status == "QUEUED":
+            messages.info(request, "Reminder queued.")
+        elif notification.status == Notification.Status.SENT:
             record_audit(request, AuditLog.Action.REMINDER_SENT, target=student, description="Fee reminder sent")
             messages.success(request, "Fee reminder sent successfully.")
         else:
@@ -162,6 +151,8 @@ def student_add(request):
         try:
             with transaction.atomic():
                 student, username, password = create_student_with_account(payload)
+                if settings.HOSTED_EMAIL and _api_enabled():
+                    queue_link(student.user, "welcome")
                 created_credentials = {
                     "pk": student.pk,
                     "student_id": student.student_id,
@@ -180,30 +171,22 @@ def student_add(request):
 
         record_audit(request, AuditLog.Action.STUDENT_CREATED, target=student, description="Student record created")
         if settings.HOSTED_EMAIL:
-            request.session["created_student_credentials"] = created_credentials
-            messages.success(request, "Student created successfully.")
-            return redirect("student-list")
+            if _api_enabled():
+                messages.success(request, "Student created. Username and password setup link queued.")
+                return redirect("student-list")
+            return render(request, "students/student_list.html", {
+                "students": student_balance_queryset(), "add_form": AddStudentForm(),
+                "created_student_credentials": created_credentials, "show_credential_modal": True,
+                "hosted_email": True,
+            })
 
         try:
-            logger.info(
-                "Calling credential email helper for create: student_id=%s recipient=%s",
-                student.student_id,
-                student.email,
-            )
+            logger.debug("Student credential operation for pk=%s", student.pk)
             send_count = _send_credentials_email(request, student, username, password)
-            logger.info(
-                "Credential email helper completed for create: send_count=%s recipient=%s",
-                send_count,
-                student.email,
-            )
+            logger.debug("Student credential operation for pk=%s", student.pk)
             messages.success(request, "Student created successfully.")
         except Exception:
-            logger.exception(
-                "Student creation email failed: student_pk=%s student_id=%s recipient=%s action=create",
-                student.pk,
-                student.student_id,
-                student.email,
-            )
+            logger.debug("Student credential operation for pk=%s", student.pk)
             request.session["created_student_credentials"] = created_credentials
             messages.warning(
                 request,
@@ -232,20 +215,21 @@ def student_add(request):
 @admin_required
 @require_POST
 def student_resend_credentials(request, pk):
-    logger.info(
-        "Student credential resend request received: method=%s authenticated_username=%s student_pk=%s",
-        request.method,
-        request.user.get_username(),
-        pk,
-    )
     student = get_object_or_404(Student.objects.select_related("user"), pk=pk)
-    logger.info(
-        "Student credential resend target loaded: student_id=%s recipient=%s",
-        student.student_id,
-        student.email,
-    )
+    logger.debug("Student credential operation for pk=%s", student.pk)
     if settings.HOSTED_EMAIL and not _api_enabled():
         messages.warning(request, "Email is unavailable. The password was not changed.")
+        return redirect("student-list")
+    if settings.HOSTED_EMAIL:
+        from users.security import limited
+        if limited("invite", str(student.pk), 3, 600):
+            messages.warning(request, "Please wait before sending another link.")
+        elif student.email and student.email.casefold() == student.user.email.casefold():
+            queue_link(student.user, "welcome")
+            messages.success(request, "Setup link queued. The current password still works.")
+            record_audit(request, AuditLog.Action.CREDENTIALS_RESENT, target=student, description="Setup link queued")
+        else:
+            messages.error(request, "Check the student email before sending.")
         return redirect("student-list")
     password = generate_temporary_password(student.name, student.student_id)
 
@@ -261,31 +245,12 @@ def student_resend_credentials(request, pk):
         "password": password,
         "email": student.email,
     }
-    if settings.HOSTED_EMAIL:
-        credentials["rotated"] = True
-        request.session["created_student_credentials"] = credentials
-        record_audit(request, AuditLog.Action.CREDENTIALS_RESENT, target=student,
-                     description="New temporary password requested")
-        return redirect("student-list")
     try:
-        logger.info(
-            "Calling credential email helper for resend: student_id=%s recipient=%s",
-            student.student_id,
-            student.email,
-        )
+        logger.debug("Student credential operation for pk=%s", student.pk)
         send_count = _send_credentials_email(request, student, student.user.username, password)
-        logger.info(
-            "Credential email helper completed for resend: send_count=%s recipient=%s",
-            send_count,
-            student.email,
-        )
+        logger.debug("Student credential operation for pk=%s", student.pk)
     except Exception:
-        logger.exception(
-            "Student credential resend failed: student_pk=%s student_id=%s recipient=%s action=resend",
-            student.pk,
-            student.student_id,
-            student.email,
-        )
+        logger.debug("Student credential operation for pk=%s", student.pk)
         request.session["created_student_credentials"] = credentials
         messages.warning(
             request,
@@ -307,7 +272,10 @@ def student_edit(request, pk):
     old_status = student.status
     form = StudentForm(request.POST or None, instance=student)
     if request.method == "POST" and form.is_valid():
-        form.save()
+        with transaction.atomic():
+            form.save()
+            student.user.email = student.email
+            student.user.save(update_fields=["email"])
         record_audit(request, AuditLog.Action.STUDENT_UPDATED, target=student, description="Student record updated")
         if old_status != student.status:
             record_audit(request, AuditLog.Action.STUDENT_STATUS_CHANGED, target=student, description="Student status changed")
@@ -327,27 +295,3 @@ def student_delete(request, pk):
     return redirect("student-list")
 
 
-@login_required
-@admin_required
-@require_POST
-@never_cache
-def deliver_credentials(request):
-    token = request.POST.get("token", "")
-    if not settings.HOSTED_EMAIL or not _api_enabled() or len(token) != 48 or not token.isalnum():
-        return JsonResponse({"accepted": False}, status=400)
-    key = f"delivery:{request.user.pk}:{token}"
-    item = cache.get(key)
-    if not item or not cache.delete(key):
-        return JsonResponse({"accepted": False}, status=410)
-    student = Student.objects.select_related("user").filter(
-        pk=item["pk"], email=item["email"], user__username=item["username"],
-        user__is_active=True, user__must_change_password=True,
-    ).first()
-    if not student or not student.user.check_password(item["password"]):
-        return JsonResponse({"accepted": False}, status=409)
-    try:
-        _send_credentials_email(request, student, item["username"], item["password"])
-    except Exception as exc:
-        logger.warning("Credential delivery failed for pk=%s (%s)", student.pk, type(exc).__name__)
-        return JsonResponse({"accepted": False}, status=502)
-    return JsonResponse({"accepted": True})

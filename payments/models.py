@@ -96,6 +96,8 @@ class Notification(models.Model):
         FEE_REMINDER = "FEE_REMINDER", "Fee Reminder"
 
     class Status(models.TextChoices):
+        QUEUED = "QUEUED", "Queued"
+        CANCELLED = "CANCELLED", "Cancelled"
         SENT = "SENT", "Sent"
         FAILED = "FAILED", "Failed"
 

@@ -1,8 +1,12 @@
+from . import recovery
 from django.urls import path
 
 from . import views
 
 urlpatterns = [
+    path("forgot-password/", recovery.forgot, name="forgot-password"),
+    path("reset/<uidb64>/<token>/", recovery.Confirm.as_view(), name="password_reset_confirm"),
+    path("account/password/", recovery.StaffChange.as_view(), name="staff-password"),
     path("", views.home, name="home"),
     path("login/", views.login_view, name="login"),
     path("logout/", views.logout_view, name="logout"),

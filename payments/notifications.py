@@ -3,6 +3,8 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
+from django.db import transaction
+from fee_management_project.email_service import _api_enabled
 from django.template.loader import render_to_string
 from django.utils import timezone
 
@@ -28,8 +30,25 @@ def _safe_error_message(error):
     return f"{type(error).__name__}: email delivery failed"
 
 
-def _send_notification(*, student, notification_type, subject, context, related_payment=None):
-    notification = Notification.objects.create(
+@transaction.atomic
+def _send_notification(*, student, notification_type, subject, context, related_payment=None, existing=None):
+    if existing is None and settings.HOSTED_EMAIL:
+        from users.mailqueue import MailJob, wake
+        type(student).objects.select_for_update().get(pk=student.pk)
+        pending = Notification.objects.filter(student=student, related_payment=related_payment,
+            notification_type=notification_type, status="QUEUED").first()
+        if pending:
+            return pending
+        note = Notification.objects.create(student=student, notification_type=notification_type,
+            recipient_email=student.email, related_payment=related_payment,
+            status="QUEUED" if _api_enabled() else "FAILED",
+            error_message="" if _api_enabled() else "Email service not configured")
+        if note.status == "QUEUED":
+            MailJob.objects.create(key=f"note:{note.pk}", user=student.user, notification=note,
+                                   kind="payment" if related_payment else "reminder")
+            transaction.on_commit(wake.set)
+        return note
+    notification = existing or Notification.objects.create(
         student=student,
         notification_type=notification_type,
         recipient_email=student.email,
@@ -61,7 +80,8 @@ def _send_notification(*, student, notification_type, subject, context, related_
 
     notification.status = Notification.Status.SENT
     notification.error_message = ""
-    notification.save(update_fields=["status", "error_message"])
+    notification.sent_at = timezone.now()
+    notification.save(update_fields=["status", "error_message", "sent_at"])
     logger.info(
         "FeeFlow notification sent: type=%s student_id=%s",
         notification_type,
@@ -70,7 +90,7 @@ def _send_notification(*, student, notification_type, subject, context, related_
     return notification
 
 
-def send_payment_confirmation(payment):
+def send_payment_confirmation(payment, *, existing=None):
     student = payment.student
     context = {
         "student_name": student.name,
@@ -87,6 +107,7 @@ def send_payment_confirmation(payment):
         "html_template": "emails/payment_confirmation.html",
     }
     return _send_notification(
+        existing=existing,
         student=student,
         notification_type=Notification.NotificationType.PAYMENT_CONFIRMATION,
         subject="FeeFlow - Payment Confirmation",
@@ -95,7 +116,7 @@ def send_payment_confirmation(payment):
     )
 
 
-def send_fee_reminder(student, *, force=False):
+def send_fee_reminder(student, *, force=False, existing=None):
     pending_amount = max(student.pending, Decimal("0.00"))
     if pending_amount <= Decimal("0.00"):
         raise NoPendingFeeError("Student has no pending fee.")
@@ -120,6 +141,7 @@ def send_fee_reminder(student, *, force=False):
         "html_template": "emails/fee_reminder.html",
     }
     return _send_notification(
+        existing=existing,
         student=student,
         notification_type=Notification.NotificationType.FEE_REMINDER,
         subject="FeeFlow - Fee Payment Reminder",

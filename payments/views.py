@@ -38,10 +38,12 @@ def payment_add(request):
         try:
             with transaction.atomic():
                 payment = form.save()
+                note = send_payment_confirmation(payment)
         except IntegrityError:
             form.add_error("transaction_id", "This transaction ID has already been recorded.")
         else:
-            send_payment_confirmation(payment)
+            if note.status == "FAILED":
+                messages.warning(request, "Payment saved. Email not sent. Check notification history.")
             record_audit(request, AuditLog.Action.PAYMENT_CREATED, target=payment, description="Payment recorded")
             messages.success(
                 request,
@@ -227,7 +229,9 @@ def notification_retry(request, pk):
         messages.error(request, "This notification cannot be retried.")
         return redirect("notification-history")
     record_audit(request, AuditLog.Action.NOTIFICATION_RETRIED, target=notification, description="Notification retry requested")
-    if retried.status == Notification.Status.SENT:
+    if retried.status == "QUEUED":
+        messages.info(request, "Retry queued.")
+    elif retried.status == Notification.Status.SENT:
         messages.success(request, "Notification retry sent successfully.")
     else:
         messages.error(request, "Notification retry failed again. The new failure was recorded.")

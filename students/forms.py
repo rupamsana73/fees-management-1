@@ -76,3 +76,9 @@ class StudentForm(forms.ModelForm):
             "admission_date": forms.DateInput(attrs={"class": "form-control", "type": "date"}),
             "status": forms.Select(attrs={"class": "form-select"}),
         }
+
+    def clean_email(self):
+        email = self.cleaned_data["email"].strip().lower()
+        if not email or Student.objects.exclude(pk=self.instance.pk).filter(email__iexact=email).exists():
+            raise forms.ValidationError("Enter a unique student email.")
+        return email

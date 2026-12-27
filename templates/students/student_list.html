@@ -40,6 +40,7 @@
                         <td data-sort-value="{{ student.paid_total }}">{{ student.paid_total|floatformat:2 }}</td>
                         <td data-sort-value="{{ student.pending_total }}">{% if student.pending_total > 0 %}<span class="status-badge status-danger">{{ student.pending_total|floatformat:2 }}</span>{% else %}<span class="status-badge status-success">Paid in full</span>{% endif %}</td>
                         <td class="text-end text-nowrap">
+                            {% if hosted_email %}<form class="d-inline" method="post" action="{% url 'student-resend-credentials' student.pk %}">{% csrf_token %}<button class="icon-button" type="submit" title="Email password setup link" aria-label="Email password setup link"><i class="bi bi-envelope"></i></button></form>{% endif %}
                             <a class="icon-button" href="{% url 'student-edit' student.pk %}" title="Edit student"><i class="bi bi-pencil-square"></i></a>
                             <form class="d-inline" method="post" action="{% url 'student-delete' student.pk %}">{% csrf_token %}<button class="icon-button danger" type="submit" title="Delete student"><i class="bi bi-trash3"></i></button></form>
                         </td>
@@ -99,15 +100,7 @@
             </div>
             <div class="modal-body">
                 {% if hosted_email %}
-                {% if created_student_credentials.delivery_token %}
-                <form data-delivery method="post" action="{% url 'student-deliver' %}">
-                    {% csrf_token %}
-                    <input type="hidden" name="token" value="{{ created_student_credentials.delivery_token }}">
-                    <p role="status">Email not confirmed. Copy the credentials before closing.</p>
-                </form>
-                {% else %}
                 <p class="alert alert-warning" role="status">Email not sent. Copy these credentials before closing and share them securely with the student.</p>
-                {% endif %}
                 {% endif %}
                 <div class="row g-3">
                     <div class="col-md-6"><div class="credential-box"><span>Student ID</span><strong id="student-id-value">{{ created_student_credentials.student_id }}</strong></div></div>
@@ -123,7 +116,7 @@
                     <span class="copy-feedback" data-copy-feedback role="status" aria-live="polite"></span>
                 </div>
                 <div class="d-flex gap-2">
-                    {% if not hosted_email or created_student_credentials.delivery_token %}<form method="post" action="{% url 'student-resend-credentials' created_student_credentials.pk %}" data-resend-form>
+                    {% if not hosted_email %}<form method="post" action="{% url 'student-resend-credentials' created_student_credentials.pk %}" data-resend-form>
                         {% csrf_token %}
                         <button class="btn btn-outline-primary" type="submit" data-resend-button>Reset password &amp; resend</button>
                     </form>{% endif %}
@@ -154,23 +147,6 @@
         document.addEventListener('DOMContentLoaded', () => {
             const modal = document.getElementById('studentCredentialsModal');
             if (modal) modal.classList.add('show');
-            const delivery = modal.querySelector('[data-delivery]');
-            if (delivery) {
-                const status = delivery.querySelector('[role="status"]');
-                const reset = modal.querySelector('[data-resend-button]');
-                reset.disabled = true;
-                status.textContent = 'Sending email…';
-                fetch(delivery.action, {method: 'POST', body: new FormData(delivery)})
-                    .then(response => response.json())
-                    .then(data => {
-                        if (!data.accepted) throw new Error();
-                        status.textContent = 'Email accepted by Brevo.';
-                    })
-                    .catch(() => {
-                        status.textContent = 'Email not confirmed. Copy the credentials and share them securely.';
-                    })
-                    .finally(() => { reset.disabled = false; });
-            }
             const password = document.getElementById('password-value');
             const passwordToggle = document.querySelector('[data-password-toggle]');
             const feedback = document.querySelector('[data-copy-feedback]');

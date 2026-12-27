@@ -61,3 +61,16 @@ class AuditLog(models.Model):
 
     def __str__(self):
         return f"{self.action} at {self.timestamp:%Y-%m-%d %H:%M}"
+
+
+class MailJob(models.Model):
+    from django.utils.timezone import now
+    key = models.CharField(max_length=160, unique=True)
+    kind = models.CharField(max_length=24)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    notification = models.OneToOneField('payments.Notification', null=True, on_delete=models.CASCADE)
+    created = models.DateTimeField(auto_now_add=True)
+    due = models.DateTimeField(default=now, db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    state = models.CharField(max_length=12, default="waiting", db_index=True)
+    fingerprint = models.CharField(max_length=64, blank=True)

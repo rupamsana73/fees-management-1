@@ -199,7 +199,7 @@ class StudentOnboardingTests(TestCase):
         response = self.client.get(reverse("student-list"))
 
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, reverse("student-dashboard"))
+        self.assertEqual(response.url, reverse("student-password-change"))
 
     def test_student_login_reaches_dashboard_and_admin_payment_is_recorded(self):
         student, _, password = create_student_with_account(self.valid_payload())
@@ -247,22 +247,26 @@ class StudentOnboardingTests(TestCase):
         smtp.assert_not_called()
 
     @override_settings(HOSTED_EMAIL=True, BREVO_API_KEY="mock", BREVO_API_ENABLED=True)
-    @patch("students.views._send_credentials_email")
+    @patch("users.mailqueue.send_email", return_value=1)
     def test_hosted_delivery_is_deferred_and_one_time(self, send):
-        response = self.client.post(reverse("student-add"), self.valid_payload(), follow=True)
+        from users.mailqueue import process_one
+        self.client.post(reverse("student-add"), self.valid_payload())
+        self.assertNotIn("created_student_credentials", self.client.session)
         send.assert_not_called()
-        token = response.context["created_student_credentials"]["delivery_token"]
-        url = reverse("student-deliver")
-        self.assertTrue(self.client.post(url, {"token": token}).json()["accepted"])
-        self.assertEqual(self.client.post(url, {"token": token}).status_code, 410)
+        self.assertTrue(process_one())
+        self.assertFalse(process_one())
         send.assert_called_once()
+        self.assertIn("/reset/", send.call_args.kwargs["text_content"])
 
     @override_settings(HOSTED_EMAIL=True, BREVO_API_KEY="mock", BREVO_API_ENABLED=True)
-    @patch("students.views._send_credentials_email", side_effect=TimeoutError)
+    @patch("users.mailqueue.send_email", side_effect=TimeoutError)
     def test_hosted_timeout_does_not_undo_creation(self, send):
-        response = self.client.post(reverse("student-add"), self.valid_payload(), follow=True)
-        self.assertEqual(response.status_code, 200)
-        credentials = response.context["created_student_credentials"]
-        delivery = self.client.post(reverse("student-deliver"), {"token": credentials["delivery_token"]})
-        self.assertFalse(delivery.json()["accepted"])
-        self.assertTrue(Student.objects.get().user.check_password(credentials["password"]))
+        from users.mailqueue import process_one, MailJob
+        from django.utils.timezone import now
+        self.client.post(reverse("student-add"), self.valid_payload())
+        for _ in range(3):
+            MailJob.objects.update(due=now())
+            process_one()
+        self.assertEqual(MailJob.objects.get().state,"failed")
+        self.assertEqual(Student.objects.count(),1)
+        self.assertEqual(send.call_count,3)

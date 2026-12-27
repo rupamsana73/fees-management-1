@@ -65,6 +65,7 @@
             <button class="auth-submit" type="submit" data-login-submit><span data-submit-label>Login as {{ mode|title }}</span><span aria-hidden="true">&#8594;</span></button>
         </form>
         {% if mode == "student" %}<p class="auth-helper">Don't have an account? Contact your teacher/admin.</p>{% endif %}
+        <a class="auth-link" href="{% url 'forgot-password' %}">Forgot password?</a>
         <a class="auth-link" href="{% url 'login' %}">&#8592; Back to login options</a>
     </section>
 </div>
