@@ -49,6 +49,7 @@
         <h3>Payment Details</h3>
         <div class="receipt-grid">
             <div><span>Amount Paid</span><strong>₹{{ payment.amount_paid|floatformat:2 }}</strong></div>
+            <div><span>Fee Month</span><strong>{{ payment.month }}</strong></div>
             <div><span>Payment Method</span><strong>{{ payment.payment_method|default:"Cash" }}</strong></div>
             <div><span>Transaction ID</span><strong>{{ payment.transaction_id|default:"—" }}</strong></div>
             <div class="wide-item"><span>Remarks</span><strong>{{ payment.remarks|default:"—" }}</strong></div>

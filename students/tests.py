@@ -229,3 +229,40 @@ class StudentOnboardingTests(TestCase):
         )
         self.assertRedirects(payment_response, reverse("student-list"))
         self.assertEqual(FeePayment.objects.get(student=student).amount_paid, 250)
+
+    @override_settings(HOSTED_EMAIL=True, BREVO_API_KEY="")
+    @patch("fee_management_project.email_service.EmailMultiAlternatives.send")
+    def test_hosted_manual_credentials_do_not_rotate_or_send(self, smtp):
+        self.admin.role = User.Role.TEACHER
+        self.admin.save()
+        response = self.client.post(reverse("student-add"), self.valid_payload(), follow=True)
+        self.assertContains(response, "Email not sent")
+        self.assertNotContains(response, "Reset password &amp; resend")
+        student = Student.objects.get()
+        password_hash = student.user.password
+        self.client.post(reverse("student-resend-credentials", args=[student.pk]))
+        student.user.refresh_from_db()
+        self.assertEqual(student.user.password, password_hash)
+        self.assertNotContains(self.client.get(reverse("student-list")), 'id="password-value"')
+        smtp.assert_not_called()
+
+    @override_settings(HOSTED_EMAIL=True, BREVO_API_KEY="mock", BREVO_API_ENABLED=True)
+    @patch("students.views._send_credentials_email")
+    def test_hosted_delivery_is_deferred_and_one_time(self, send):
+        response = self.client.post(reverse("student-add"), self.valid_payload(), follow=True)
+        send.assert_not_called()
+        token = response.context["created_student_credentials"]["delivery_token"]
+        url = reverse("student-deliver")
+        self.assertTrue(self.client.post(url, {"token": token}).json()["accepted"])
+        self.assertEqual(self.client.post(url, {"token": token}).status_code, 410)
+        send.assert_called_once()
+
+    @override_settings(HOSTED_EMAIL=True, BREVO_API_KEY="mock", BREVO_API_ENABLED=True)
+    @patch("students.views._send_credentials_email", side_effect=TimeoutError)
+    def test_hosted_timeout_does_not_undo_creation(self, send):
+        response = self.client.post(reverse("student-add"), self.valid_payload(), follow=True)
+        self.assertEqual(response.status_code, 200)
+        credentials = response.context["created_student_credentials"]
+        delivery = self.client.post(reverse("student-deliver"), {"token": credentials["delivery_token"]})
+        self.assertFalse(delivery.json()["accepted"])
+        self.assertTrue(Student.objects.get().user.check_password(credentials["password"]))

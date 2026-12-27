@@ -1,3 +1,8 @@
+import secrets
+from django.core.cache import cache
+from django.http import JsonResponse
+from django.views.decorators.cache import never_cache
+from fee_management_project.email_service import _api_enabled
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -56,9 +61,15 @@ def _send_credentials_email(request, student, username, password):
 
 @login_required
 @admin_required
+@never_cache
 def student_list(request):
     students = student_balance_queryset()
     credentials = request.session.pop("created_student_credentials", None)
+    if credentials and settings.HOSTED_EMAIL and _api_enabled():
+        # A short-lived, single-use handoff to the modal's separate POST.
+        token = secrets.token_hex(24)
+        cache.set(f"delivery:{request.user.pk}:{token}", credentials.copy(), 120)
+        credentials["delivery_token"] = token
     return render(
         request,
         "students/student_list.html",
@@ -67,6 +78,7 @@ def student_list(request):
             "add_form": AddStudentForm(),
             "created_student_credentials": credentials,
             "show_credential_modal": bool(credentials),
+            "hosted_email": settings.HOSTED_EMAIL,
         },
     )
 
@@ -167,6 +179,10 @@ def student_add(request):
             )
 
         record_audit(request, AuditLog.Action.STUDENT_CREATED, target=student, description="Student record created")
+        if settings.HOSTED_EMAIL:
+            request.session["created_student_credentials"] = created_credentials
+            messages.success(request, "Student created successfully.")
+            return redirect("student-list")
 
         try:
             logger.info(
@@ -228,6 +244,9 @@ def student_resend_credentials(request, pk):
         student.student_id,
         student.email,
     )
+    if settings.HOSTED_EMAIL and not _api_enabled():
+        messages.warning(request, "Email is unavailable. The password was not changed.")
+        return redirect("student-list")
     password = generate_temporary_password(student.name, student.student_id)
 
     with transaction.atomic():
@@ -242,6 +261,12 @@ def student_resend_credentials(request, pk):
         "password": password,
         "email": student.email,
     }
+    if settings.HOSTED_EMAIL:
+        credentials["rotated"] = True
+        request.session["created_student_credentials"] = credentials
+        record_audit(request, AuditLog.Action.CREDENTIALS_RESENT, target=student,
+                     description="New temporary password requested")
+        return redirect("student-list")
     try:
         logger.info(
             "Calling credential email helper for resend: student_id=%s recipient=%s",
@@ -300,3 +325,29 @@ def student_delete(request, pk):
     student.user.delete()
     messages.success(request, "Student deleted successfully.")
     return redirect("student-list")
+
+
+@login_required
+@admin_required
+@require_POST
+@never_cache
+def deliver_credentials(request):
+    token = request.POST.get("token", "")
+    if not settings.HOSTED_EMAIL or not _api_enabled() or len(token) != 48 or not token.isalnum():
+        return JsonResponse({"accepted": False}, status=400)
+    key = f"delivery:{request.user.pk}:{token}"
+    item = cache.get(key)
+    if not item or not cache.delete(key):
+        return JsonResponse({"accepted": False}, status=410)
+    student = Student.objects.select_related("user").filter(
+        pk=item["pk"], email=item["email"], user__username=item["username"],
+        user__is_active=True, user__must_change_password=True,
+    ).first()
+    if not student or not student.user.check_password(item["password"]):
+        return JsonResponse({"accepted": False}, status=409)
+    try:
+        _send_credentials_email(request, student, item["username"], item["password"])
+    except Exception as exc:
+        logger.warning("Credential delivery failed for pk=%s (%s)", student.pk, type(exc).__name__)
+        return JsonResponse({"accepted": False}, status=502)
+    return JsonResponse({"accepted": True})

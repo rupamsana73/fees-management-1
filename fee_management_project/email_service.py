@@ -46,6 +46,9 @@ def send_email(*, subject, text_content, html_content, from_email, recipients):
             recipients=recipients,
         )
 
+    if settings.HOSTED_EMAIL:
+        raise RuntimeError("Brevo HTTP email is not configured. SMTP is disabled on Render.")
+
     email = EmailMultiAlternatives(subject, text_content, from_email, recipients)
     email.attach_alternative(html_content, "text/html")
     return email.send(fail_silently=False)

@@ -191,3 +191,8 @@ if not OFFLINE_MODE and os.getenv("FEEFLOW_DB_HOST"):
                 cursor.execute("SET search_path TO feeflow")
 
     connection_created.connect(select_private_schema)
+
+HOSTED_EMAIL = bool(os.getenv("RENDER") or os.getenv("FEEFLOW_DB_HOST"))
+EMAIL_TIMEOUT = 5
+if HOSTED_EMAIL and "BREVO_API_ENABLED" not in os.environ:
+    BREVO_API_ENABLED = bool(BREVO_API_KEY)
