@@ -12,6 +12,13 @@
     <article><span>Current month</span>{% with row=student.current_row %}
     <strong>{% if row %}{{ row.period|date:"M Y" }} · {% if row.payment %}Paid{% else %}Unpaid{% endif %}{% else %}Not started{% endif %}</strong>{% endwith %}</article>
 </div>
+{% if student.unpaid %}
+<section class="fee-due">
+    <strong>{{ student.unpaid|length }} months pending{% if student.due_years %} · {{ student.due_years }} year{{ student.due_years|pluralize }}{% if student.due_months %} + {{ student.due_months }} month{{ student.due_months|pluralize }}{% endif %} of fees{% endif %}</strong>
+    <span>Previous years · {{ student.previous_due_count }} unpaid</span>
+    <span>This year through now · {{ student.this_year_due_count }} unpaid</span>
+</section>
+{% endif %}
 {% if student.overdue %}
 <section class="fee-due"><strong>Carried forward · {{ student.overdue|length }} unpaid month{{ student.overdue|length|pluralize }}</strong>
 {% for row in student.overdue|slice:":3" %}<span>{{ row.label }} · ₹{{ row.amount }}</span>{% endfor %}
@@ -50,7 +57,7 @@
 <tr>
     <th scope="row">{{ row.period|date:"F" }}</th>
     <td>₹{{ row.amount|floatformat:2 }}</td>
-    <td>{% if row.payment %}<span class="status-badge status-success">Paid</span>{% else %}<span class="status-badge status-danger">Unpaid</span>{% endif %}</td>
+    <td>{% if row.payment %}<span class="status-badge status-success">Paid{% if row.advance %} in advance{% endif %}</span>{% else %}<span class="status-badge status-danger">Unpaid</span>{% endif %}</td>
     <td>{{ row.payment.payment_date|date:"d M Y"|default:"—" }}</td>
     <td>{% if row.payment %}<a class="text-link" href="{% url 'payment-receipt' row.payment.pk %}">{{ row.payment.receipt_number }}</a>{% else %}—{% endif %}</td>
     {% if can_manage %}

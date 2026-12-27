@@ -14,6 +14,10 @@ def current_month():
     return local_today().replace(day=1)
 
 
+def last_payment_year():
+    return max(2040, current_month().year)
+
+
 def months(start, end):
     while start <= end:
         yield start
@@ -42,13 +46,15 @@ def ledger(student):
     # Historical receipts must not invent debt for the intervening years.
     manual = {r.period: r.amount for r in student.prior_dues.all()}
     prior = sorted(d for d in set(by_date) | set(manual) if d < first and d <= last)
-    for period in [*prior, *months(first, last)]:
+    # Only actual receipts appear after this month. Future gaps are never dues.
+    advances = sorted(d for d in by_date if d > last)
+    for period in [*prior, *months(first, last), *advances]:
         label = period.strftime("%B %Y")
         payment = by_date.get(period) or by_month.get(label.casefold())
         # Each rate change stores the previous rate, valid up to its effective month.
         fee = next((r.previous for r in rates if period < r.effective), student.monthly_fee)
         fee = manual.get(period, fee)
-        rows.append(dict(period=period, label=label, payment=payment, manual=period in manual and period < first,
+        rows.append(dict(period=period, label=label, payment=payment, advance=period > last, manual=period in manual and period < first,
                          amount=payment.amount_paid if payment else fee))
     return rows
 
@@ -61,6 +67,9 @@ def prepare(student):
     student.billed = student.paid_total + student.pending_total
     student.paid_count = len(student.rows) - len(student.unpaid)
     today = current_month()
+    student.previous_due_count = sum(r["period"].year < today.year for r in student.unpaid)
+    student.this_year_due_count = len(student.unpaid) - student.previous_due_count
+    student.due_years, student.due_months = divmod(len(student.unpaid), 12)
     student.overdue = [r for r in student.unpaid if r["period"] < today]
     years = {}
     student.current_row = None

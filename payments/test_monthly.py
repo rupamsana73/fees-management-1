@@ -184,3 +184,50 @@ class MonthlyPaymentTests(TestCase):
         p = FeePayment.objects.first()
         self.client.post(reverse('mark-unpaid', args=[self.student.pk, p.pk]), {'confirm':'yes'})
         self.assertEqual(self.client.get(url, {'income_month':'2025-04'}).context['income_total'], 80)
+
+    def test_advance_through_2040_does_not_create_debt(self):
+        data = dict(year=2040, month='December', confirm_advance='yes')
+        self.assertContains(self.client.get(self.url), 'value="2040"')
+        self.assertEqual(self.pay(**data).status_code, 302)
+        self.assertContains(self.pay(**data), 'already paid')
+        self.assertEqual(self.pay(year=2041, confirm_advance='yes').status_code, 200)
+        self.assertEqual(self.pay(extra_month=['2041-01'], amount_paid=200, confirm_advance='yes').status_code, 200)
+        page = self.client.get(reverse('fee-ledger', args=[self.student.pk]))
+        self.assertContains(page, 'Paid in advance')
+        self.assertEqual(len(page.context['student'].rows), 13)
+        self.assertEqual(self.student.pending, 1200)
+        p = FeePayment.objects.get()
+        self.client.post(reverse('mark-unpaid', args=[self.student.pk, p.pk]), {'confirm':'yes'})
+        self.assertEqual(self.student.pending, 1200)
+        self.assertNotContains(self.client.get(reverse('fee-ledger', args=[self.student.pk])), 'Paid in advance')
+
+    def test_advance_rollover_and_student_view(self):
+        self.assertEqual(self.pay(year=2027, month='January', confirm_advance='yes',
+                                  extra_month=['2027-02'], amount_paid=200).status_code, 302)
+        self.clock.return_value = date(2027,3,1)
+        self.student.monthly_fee = 150
+        self.student.save()
+        self.assertEqual(self.student.pending, 1350)
+        user = self.student.user
+        user.must_change_password = False
+        user.save()
+        self.client.force_login(user)
+        page = self.client.get(reverse('student-dashboard'))
+        self.assertContains(page, '13 months pending · 1 year + 1 month of fees')
+        self.assertContains(page, 'Previous years · 12 unpaid')
+        self.assertContains(page, 'This year through now · 1 unpaid')
+        self.assertContains(page, '2027 · 2 paid · 1 unpaid')
+        self.assertNotContains(page, 'Mark unpaid')
+        self.pay(year=2030, confirm_advance='yes', amount_paid=150)
+        self.assertEqual(FeePayment.objects.count(), 2)
+
+    def test_failed_reference_preserves_past_months(self):
+        self.pay(transaction_id='abc')
+        self.prior(2025, [4,5])
+        data = dict(month='April', year=2025, extra_month=['2025-05'], amount_paid=160)
+        response = self.pay(**data, transaction_id='abc')
+        self.assertContains(response, 'Transaction id · This transaction ID has already been recorded.')
+        self.assertEqual(response.context['retry_months'], ['2025-05'])
+        self.assertContains(response, 'value="April" selected')
+        self.assertEqual(self.pay(**data, transaction_id='xyz').status_code, 302)
+        self.assertEqual(FeePayment.objects.count(), 3)

@@ -308,6 +308,6 @@ html[data-theme="dark"] .receipt-panel { color: #111827; background: #fff; }
 .month-options label:has(:checked),#chosen-months>* { background:var(--surface-raised); border-color:#7774ec; }
 .month-options label:has(:disabled:not(:checked)) { opacity:.62; }
 .month-options label:has(:enabled) { cursor:pointer; }
-.month-options input,#history-warning input,#all-prior { width:17px; height:17px; accent-color:#635bdb; }
+.month-options input,#history-warning input,#advance-warning input,#all-prior { width:17px; height:17px; accent-color:#635bdb; }
 #chosen-months { display:flex; flex-wrap:wrap; gap:6px; }
 #history-warning { margin-top:12px; line-height:1.6; }

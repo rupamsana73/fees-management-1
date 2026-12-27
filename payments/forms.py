@@ -41,7 +41,7 @@ class FeePaymentForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         today = billing.current_month()
-        self.fields["year"].choices = [(y, y) for y in range(today.year, 1999, -1)]
+        self.fields["year"].choices = [(y, y) for y in range(billing.last_payment_year(), 1999, -1)]
         self.initial.setdefault("year", today.year)
         self.initial.setdefault("month", month_name[today.month])
         self.fields["student"].queryset = Student.objects.order_by("name")
@@ -68,10 +68,18 @@ class FeePaymentForm(forms.ModelForm):
         self.lines = []
         first = billing.billing_start(student)
         for period in sorted(selected):
-            if period.year < 2000 or period > billing.current_month():
-                self.add_error("month", "Future months are not collectible.")
+            if period.year < 2000 or period.year > billing.last_payment_year():
+                self.add_error("month", "Choose a year from the list.")
                 return data
             row = rows.get(period)
+            if period > billing.current_month() and not row:
+                if period < first:
+                    self.add_error("month", "Advance payments start from admission.")
+                    return data
+                if self.data.get("confirm_advance") != "yes":
+                    self.add_error("month", "Confirm the advance payment at the current monthly fee.")
+                    return data
+                row = {"amount": student.monthly_fee, "payment": None}
             if period < first and not row:
                 if self.data.get("confirm_history") != "yes":
                     self.add_error("month", "Confirm the selected months before admission.")

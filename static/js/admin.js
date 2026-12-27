@@ -164,10 +164,12 @@ document.addEventListener("DOMContentLoaded", () => {
         function info(key) {
             const account = accounts[student.value];
             const row = account?.months[key];
-            const amount = paise(row ? row.amount : account?.historyFee);
-            const status = key > payment.dataset.today ? "Future" : row?.paid ? "Paid" :
-                !account ? "" : !amount ? "Set fee" : row ? "Unpaid" : "Earlier";
-            return {key, amount, status, enabled: status === "Unpaid" || status === "Earlier"};
+            const future = key > payment.dataset.today;
+            const amount = paise(row ? row.amount : future ? student.selectedOptions[0]?.dataset.fee : account?.historyFee);
+            const status = !account ? "" : row?.paid ? "Paid" :
+                future && key < account.start ? "Before admission" :
+                !amount ? "Set fee" : future ? "Advance" : row ? "Unpaid" : "Earlier";
+            return {key, amount, status, enabled: ["Unpaid", "Earlier", "Advance"].includes(status)};
         }
         function refresh() {
             const first = month.selectedIndex < 0 ? "" : keyFor(year.value, month.selectedIndex + 1);
@@ -217,6 +219,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 }
                 chosen.append(item);
             });
+            const advance = selected.some(r => r.status === "Advance");
+            byId("advance-warning").hidden = !advance;
+            payment.elements.confirm_advance.required = advance;
+            payment.elements.confirm_advance.checked = false;
             const history = selected.some(r => r.status === "Earlier");
             byId("history-warning").hidden = !history;
             payment.elements.confirm_history.required = history;
@@ -226,7 +232,8 @@ document.addEventListener("DOMContentLoaded", () => {
             payment.querySelector("[data-pending-preview]").textContent = student.value ?
                 money(paise(student.selectedOptions[0].dataset.pending) - settled) : "—";
             byId("fee-state").textContent = !student.value ? "Select a student" : !first ?
-                "No payable months in this year. Check the fee or change year." :
+                months.some(option => !option.disabled) ? "Choose a month from the list." :
+                "No available months. Check the fee or change year." :
                 selected.length + (selected.length === 1 ? " month" : " months") + " selected";
             if (selected.length > 120) byId("fee-state").textContent = "Choose at most 120 months.";
             byId("record-fee").disabled = !first || selected.length > 120;
@@ -235,6 +242,14 @@ document.addEventListener("DOMContentLoaded", () => {
             const edit = byId("edit-plan");
             edit.hidden = !student.value;
             edit.href = student.selectedOptions[0]?.dataset.edit || "";
+            const ledger = byId("ledger-link");
+            ledger.hidden = !student.value;
+            ledger.href = student.selectedOptions[0]?.dataset.ledger || "";
+            const periods = Object.values(accounts[student.value]?.months || {});
+            const paid = periods.filter(r => r.paid).length;
+            byId("month-summary").textContent = student.value ?
+                paid + " months paid · " + (periods.length - paid) + " months unpaid · " +
+                money(paise(student.selectedOptions[0].dataset.pending)) + " outstanding" : "";
             const previous = month.selectedIndex;
             const rows = months.map((option, i) => {
                 const r = info(keyFor(year.value, i+1));
@@ -242,11 +257,19 @@ document.addEventListener("DOMContentLoaded", () => {
                 option.textContent = option.value + (r.status ? " · " + r.status : "");
                 return r;
             });
+            const retry = keepMonth && byId("payment-errors");
             let index = keepMonth && rows[previous]?.enabled ? previous : rows.findIndex(r => r.status === "Unpaid");
-            if (index < 0) index = rows.findIndex(r => r.enabled);
+            if (index < 0) index = rows.findIndex(r => r.status === "Earlier");
+            if (index < 0 && year.value > payment.dataset.today.slice(0, 4)) index = rows.findIndex(r => r.enabled);
+            if (retry && !rows[previous]?.enabled) index = -1;
             month.selectedIndex = index;
             extraYear.value = year.value;
             extras.clear();
+            if (retry) {
+                for (const key of JSON.parse(byId("retry-months").textContent)) {
+                    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(key) && key >= "2000-01" && key.slice(0,4) <= year.options[0].value && info(key).enabled) extras.add(key);
+                }
+            }
             refresh();
         }
         byId("find-student").oninput = event => {
@@ -259,10 +282,6 @@ document.addEventListener("DOMContentLoaded", () => {
         student.onchange = year.onchange = () => resetMonths(false);
         month.onchange = extraYear.onchange = refresh;
         resetMonths(true);
-        if (byId("reselect")) {
-            month.selectedIndex = -1;
-            refresh();
-        }
         window.addEventListener("pageshow", event => { if (event.persisted) resetMonths(true); });
     }
 

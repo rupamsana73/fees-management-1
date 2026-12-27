@@ -37,8 +37,8 @@
                         <td><strong>{{ student.name }}</strong><small class="d-block muted-text">{{ student.course|default:"No course specified" }}</small></td>
                         <td>{{ student.student_id }}</td>
                         <td data-sort-value="{{ student.monthly_fee }}">{{ student.monthly_fee|default_if_none:"—" }}</td>
-                        <td data-sort-value="{{ student.paid_total }}">{{ student.paid_total|floatformat:2 }}</td>
-                        <td data-sort-value="{{ student.pending_total }}">{% if student.pending_total > 0 %}<span class="status-badge status-danger">{{ student.pending_total|floatformat:2 }}</span><small class="d-block muted-text">{{ student.unpaid|length }} unpaid</small>{% else %}<span class="status-badge status-success">Paid in full</span>{% endif %}</td>
+                        <td data-sort-value="{{ student.paid_total }}">{{ student.paid_total|floatformat:2 }}<small class="d-block muted-text">{{ student.paid_count }} paid month{{ student.paid_count|pluralize }}</small></td>
+                        <td data-sort-value="{{ student.pending_total }}">{% if student.unpaid %}<span class="status-badge status-danger">{{ student.pending_total|floatformat:2 }}</span><small class="d-block muted-text">{{ student.unpaid|length }} unpaid month{{ student.unpaid|length|pluralize }}</small>{% else %}<span class="status-badge status-success">Paid in full</span>{% endif %}</td>
                         <td class="text-end text-nowrap">
                             {% if hosted_email %}<form class="d-inline" method="post" action="{% url 'student-resend-credentials' student.pk %}">{% csrf_token %}<button class="icon-button" type="submit" title="Email password setup link" aria-label="Email password setup link"><i class="bi bi-envelope"></i></button></form>{% endif %}
                             <a class="btn btn-sm btn-outline-primary" href="{% url 'fee-ledger' student.pk %}">Monthly fees</a>

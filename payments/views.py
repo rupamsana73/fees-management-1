@@ -91,6 +91,7 @@ def payment_page(request, form):
         }
     return render(request, "payments/payment_form.html", {
         "form": form, "students": students, "paid_months": paid_months,
+        "retry_months": request.POST.getlist("extra_month")[:119],
         "today_month": current_month().strftime("%Y-%m"),
     })
 
