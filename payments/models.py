@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.db import models
 
 from students.models import Student
+from students.ledger import local_today
 
 
 class CurrentPayments(models.Manager):
@@ -21,7 +22,9 @@ class FeePayment(models.Model):
         related_name="payments",
     )
     amount_paid = models.DecimalField(max_digits=12, decimal_places=2)
-    payment_date = models.DateField(auto_now_add=True)
+    payment_date = models.DateField(default=local_today, editable=False)
+    course_at_payment = models.CharField(max_length=255, null=True, editable=False)
+    batch_id = models.UUIDField(null=True, db_index=True, editable=False)
     fee_period = models.DateField(null=True, editable=False)  # First day, null for legacy receipts
     month = models.CharField(max_length=50)
     payment_method = models.CharField(max_length=50, blank=True, default="Cash")
@@ -43,13 +46,15 @@ class FeePayment(models.Model):
         return f"{self.student.name} - {self.month} - {self.amount_paid}"
 
     def save(self, *args, **kwargs):
+        if self._state.adding and self.course_at_payment is None:
+            self.course_at_payment = self.student.course
         if not self.receipt_number:
             self.receipt_number = self.generate_receipt_number()
         super().save(*args, **kwargs)
 
     @classmethod
     def generate_receipt_number(cls):
-        year = date.today().year
+        year = local_today().year
         prefix = f"FF-{year}-"
         latest = (
             cls.all_records.filter(receipt_number__startswith=prefix)

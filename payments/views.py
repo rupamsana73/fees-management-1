@@ -15,7 +15,10 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
 from students.decorators import admin_required
-from students.models import Student
+from students.models import Student, PriorDue
+from students.ledger import billing_start, current_month, ledger
+from calendar import month_name
+from django import forms
 from students.ledger import accounts, prepare, ZERO
 from django.views.decorators.http import require_POST
 from django.utils import timezone
@@ -32,8 +35,11 @@ from .notifications import send_fee_reminder, send_payment_confirmation
 @login_required
 @admin_required
 def payment_add(request):
+    initial = {"student": request.GET.get("student", "")}
+    if request.GET.get("year", "").isdigit() and len(request.GET["year"]) == 4:
+        initial["year"] = request.GET["year"]
     form = FeePaymentForm(request.POST if request.method == "POST" else None,
-                          initial={"student": request.GET.get("student", "")})
+                          initial=initial)
     if request.method == "POST":
         try:
             with transaction.atomic():
@@ -41,7 +47,10 @@ def payment_add(request):
                 form.fields["student"].queryset = Student.objects.select_for_update()
                 if not form.is_valid():
                     return payment_page(request, form)
-                payment = form.save()
+                receipts = form.save_collection()
+                payment = receipts[0]
+                for item in receipts:
+                    record_audit(request, AuditLog.Action.PAYMENT_CREATED, target=item, description="Payment recorded")
                 note = send_payment_confirmation(payment)
         except IntegrityError:
             if FeePayment.objects.filter(student_id=form.instance.student_id, fee_period=form.instance.fee_period).exists():
@@ -51,7 +60,9 @@ def payment_add(request):
         else:
             if note.status == "FAILED":
                 messages.warning(request, "Payment saved. Email not sent. Check notification history.")
-            record_audit(request, AuditLog.Action.PAYMENT_CREATED, target=payment, description="Payment recorded")
+            if len(receipts) > 1:
+                messages.success(request, f"{len(receipts)} months paid. Total ₹{form.cleaned_data['amount_paid']:.2f}.")
+                return redirect("fee-ledger", pk=payment.student_id)
             messages.success(
                 request,
                 format_html(
@@ -69,10 +80,18 @@ def payment_add(request):
 
 def payment_page(request, form):
     students = accounts(Student.objects.order_by("name", "student_id"))
-    paid_months = {s.pk: {row["label"]: {"amount": row["amount"], "paid": bool(row["payment"])}
-                          for row in s.rows} for s in students}
+    paid_months = {}
+    for student in students:
+        rates = list(student.rates.all())
+        paid_months[student.pk] = {
+            "start": billing_start(student).strftime("%Y-%m"),
+            "historyFee": rates[0].previous if rates else student.monthly_fee,
+            "months": {row["period"].strftime("%Y-%m"): {"amount": row["amount"], "paid": bool(row["payment"])}
+                       for row in student.rows},
+        }
     return render(request, "payments/payment_form.html", {
         "form": form, "students": students, "paid_months": paid_months,
+        "today_month": current_month().strftime("%Y-%m"),
     })
 
 
@@ -119,7 +138,47 @@ def payment_receipt_pdf(request, payment_id):
 @admin_required
 def fee_ledger(request, pk):
     student = prepare(get_object_or_404(Student, pk=pk))
-    return render(request, "payments/ledger.html", {"student": student, "can_manage": True})
+    first = billing_start(student)
+    return render(request, "payments/ledger.html", {
+        "student": student, "can_manage": True, "first": first,
+        "existing": [r["period"].strftime("%Y-%m") for r in student.rows if r["period"] < first],
+        "years": range(min(first.year if first.month > 1 else first.year - 1, current_month().year), 1999, -1),
+        "months": list(enumerate(list(month_name)[1:], 1)),
+    })
+
+
+@login_required
+@admin_required
+@require_POST
+@transaction.atomic
+def prior_dues(request, pk):
+    student = get_object_or_404(Student.objects.select_for_update(), pk=pk)
+    try:
+        year = int(request.POST.get("year", ""))
+        periods = sorted({date(year, int(m), 1) for m in request.POST.getlist("months")})
+        if not periods or year < 2000 or periods[-1] >= billing_start(student) or periods[-1] > current_month():
+            raise ValueError
+        taken = {r["period"] for r in ledger(student) if r["payment"]}
+        if taken.intersection(periods):
+            raise ValueError
+        if request.POST.get("remove") == "yes":
+            if len(periods) != 1:
+                raise ValueError
+            student.prior_dues.filter(period=periods[0]).delete()
+            action = "Removed prior due"
+        else:
+            amount = forms.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0.01")).clean(request.POST.get("amount"))
+            if student.prior_dues.filter(period__in=periods).exists():
+                raise ValueError
+            PriorDue.objects.bulk_create([PriorDue(student=student, period=d, amount=amount) for d in periods])
+            action = f"Added prior dues at INR {amount} per month"
+    except (ValueError, OverflowError, forms.ValidationError):
+        messages.error(request, "Choose unrecorded months before admission and a positive fee. No changes saved.")
+    else:
+        description = action + " · " + ", ".join(d.strftime("%b %Y") for d in periods)
+        record_audit(request, AuditLog.Action.STUDENT_UPDATED, target=student, description=description)
+        messages.success(request, description)
+    return redirect("fee-ledger", pk=pk)
 
 
 @login_required
@@ -131,9 +190,16 @@ def mark_unpaid(request, pk, payment_id):
     payment = get_object_or_404(FeePayment.objects.select_for_update(), student=student, pk=payment_id)
     if request.POST.get("confirm") != "yes":
         return HttpResponse("Please confirm the correction.", status=400)
+    if payment.fee_period and payment.fee_period < billing_start(student):
+        student.prior_dues.get_or_create(period=payment.fee_period, defaults={"amount": payment.amount_paid})
     payment.voided_at = timezone.now()
     payment.save(update_fields=["voided_at"])
-    Notification.objects.filter(related_payment=payment, status__in=["QUEUED", "FAILED"]).update(status="CANCELLED")
+    pending = Notification.objects.filter(related_payment=payment, status__in=["QUEUED", "FAILED"])
+    remaining = FeePayment.objects.filter(student=student, batch_id=payment.batch_id).first() if payment.batch_id else None
+    if remaining:
+        pending.update(related_payment=remaining)
+    else:
+        pending.update(status="CANCELLED")
     record_audit(request, AuditLog.Action.PAYMENT_VOIDED, target=payment,
                  description=f"{student.student_id} · {payment.month} · {payment.receipt_number} marked unpaid")
     messages.success(request, f"{payment.month} marked unpaid. Receipt {payment.receipt_number} cancelled.")

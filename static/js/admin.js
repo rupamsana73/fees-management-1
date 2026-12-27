@@ -129,49 +129,141 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     });
 
-    if (document.getElementById("monthly-payment")) {
-        const byId = id => document.getElementById(id);
-        const student = byId("id_student"), month = byId("id_month"), year = byId("id_year");
-        const search = byId("find-student"), amount = byId("id_amount_paid");
-        const options = Array.from(student.options).slice(1);
-        const paid = JSON.parse(byId("paid-months").textContent);
-        const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
-        function refreshFee() {
-            const selected = student.selectedOptions[0];
-            const balance = Number(selected?.dataset.pending);
-            const months = paid[student.value] || {};
-            for (const option of month.options) {
-                const row = months[option.value + " " + year.value];
-                option.disabled = !row;
-                option.textContent = option.value + (row ? (row.paid ? " — Paid" : " — Unpaid") : "");
-            }
-            if (student.value && (!month.value || month.selectedOptions[0]?.disabled)) {
-                const available = Array.from(month.options).filter(o => !o.disabled);
-                month.value = available[0]?.value || "";
-            }
-            const row = months[month.value + " " + year.value];
-            const fee = Number(row?.amount);
-            const issue = !student.value ? (student.options.length === 1 ? "No matching student" : "Select a student")
-                : !row ? "No fees for this year" : row.paid ? "Already paid for this month"
-                : !fee ? "Set a monthly fee first" : "";
-            amount.value = fee > 0 ? fee.toFixed(2) : "";
-            byId("record-fee").disabled = Boolean(issue);
-            byId("fee-state").textContent = issue || month.value + " " + year.value + " · One full month";
-            byId("edit-plan").hidden = !student.value;
-            byId("edit-plan").href = selected?.dataset.edit || "";
-            document.querySelector("[data-pending-preview]").textContent =
-                student.value ? money.format(issue ? balance : balance - fee) : "—";
+    const byId = id => document.getElementById(id);
+    const keyFor = (year, month) => year + "-" + String(month).padStart(2, "0");
+    const prior = byId("prior-dues");
+    if (prior) {
+        const existing = new Set(JSON.parse(byId("existing-prior").textContent));
+        const all = byId("all-prior");
+        const year = prior.elements.year;
+        const boxes = [...prior.querySelectorAll('[name="months"]')];
+        function resetPrior() {
+            all.checked = false;
+            boxes.forEach(box => {
+                const key = keyFor(year.value, box.value);
+                box.disabled = key >= prior.dataset.first || existing.has(key);
+                box.checked = false;
+            });
+            all.disabled = boxes.every(box => box.disabled);
         }
-        search.addEventListener("input", () => {
-            const query = search.value.trim().toLowerCase();
-            const matches = options.filter(o => o.textContent.toLowerCase().includes(query));
-            student.replaceChildren(student.options[0], ...matches);
-            student.value = query && matches.length === 1 ? matches[0].value : "";
-            refreshFee();
-        });
-        [student, month, year].forEach(control => control.addEventListener("change", refreshFee));
-        window.addEventListener("pageshow", refreshFee);
-        refreshFee();
+        all.onchange = () => boxes.forEach(box => box.checked = !box.disabled && all.checked);
+        boxes.forEach(box => box.onchange = () => all.checked = boxes.every(b => b.disabled || b.checked));
+        year.onchange = resetPrior;
+        resetPrior();
+    }
+
+    const payment = byId("monthly-payment");
+    if (payment) {
+        const accounts = JSON.parse(byId("paid-months").textContent);
+        const student = byId("id_student"), year = byId("id_year"), month = byId("id_month");
+        const options = [...student.options], months = [...month.options];
+        const extraYear = byId("extra-year"), extras = new Set();
+        extraYear.innerHTML = year.innerHTML;
+        const paise = value => Math.round(Number(value || 0) * 100);
+        const money = value => "₹" + (value / 100).toFixed(2);
+        function info(key) {
+            const account = accounts[student.value];
+            const row = account?.months[key];
+            const amount = paise(row ? row.amount : account?.historyFee);
+            const status = key > payment.dataset.today ? "Future" : row?.paid ? "Paid" :
+                !account ? "" : !amount ? "Set fee" : row ? "Unpaid" : "Earlier";
+            return {key, amount, status, enabled: status === "Unpaid" || status === "Earlier"};
+        }
+        function refresh() {
+            const first = month.selectedIndex < 0 ? "" : keyFor(year.value, month.selectedIndex + 1);
+            extras.delete(first);
+            const selected = first ? [first, ...extras].sort().map(info) : [];
+            const available = months.map((_, i) => info(keyFor(extraYear.value, i+1)));
+            const dues = available.filter(r => r.status === "Unpaid" && r.key !== first);
+            const every = dues.every(r => extras.has(r.key));
+            const all = byId("all-unpaid");
+            all.disabled = !dues.length;
+            all.textContent = every && dues.length ? "Clear additional unpaid" : "Select all unpaid";
+            all.onclick = () => {
+                dues.forEach(r => every ? extras.delete(r.key) : extras.add(r.key));
+                refresh();
+            };
+            const grid = byId("extra-months");
+            grid.replaceChildren();
+            available.forEach((r, i) => {
+                const label = document.createElement("label");
+                const box = document.createElement("input");
+                box.type = "checkbox";
+                box.disabled = !r.enabled || r.key === first;
+                box.checked = r.key === first || extras.has(r.key);
+                box.onchange = () => {
+                    if (box.checked) extras.add(r.key);
+                    else extras.delete(r.key);
+                    refresh();
+                    grid.children[i].firstChild.focus({preventScroll:true});
+                };
+                label.append(box, months[i].value.slice(0,3) + " · " + (r.key === first ? "First" : r.status));
+                grid.append(label);
+            });
+            const chosen = byId("chosen-months"), fields = byId("extra-fields");
+            chosen.replaceChildren();
+            fields.replaceChildren();
+            let total = 0, settled = 0;
+            selected.forEach(r => {
+                total += r.amount;
+                if (r.status === "Unpaid") settled += r.amount;
+                const item = document.createElement(r.key === first ? "span" : "button");
+                item.textContent = months[Number(r.key.slice(-2))-1].value.slice(0,3) + " " + r.key.slice(0,4) + " · " + money(r.amount);
+                if (r.key !== first) {
+                    fields.append(Object.assign(document.createElement("input"), {type:"hidden", name:"extra_month", value:r.key}));
+                    item.type = "button";
+                    item.textContent += " ×";
+                    item.onclick = () => { extras.delete(r.key); refresh(); };
+                }
+                chosen.append(item);
+            });
+            const history = selected.some(r => r.status === "Earlier");
+            byId("history-warning").hidden = !history;
+            payment.elements.confirm_history.required = history;
+            payment.elements.confirm_history.checked = false;
+            byId("batch").hidden = !first;
+            byId("id_amount_paid").value = first ? (total / 100).toFixed(2) : "";
+            payment.querySelector("[data-pending-preview]").textContent = student.value ?
+                money(paise(student.selectedOptions[0].dataset.pending) - settled) : "—";
+            byId("fee-state").textContent = !student.value ? "Select a student" : !first ?
+                "No payable months in this year. Check the fee or change year." :
+                selected.length + (selected.length === 1 ? " month" : " months") + " selected";
+            if (selected.length > 120) byId("fee-state").textContent = "Choose at most 120 months.";
+            byId("record-fee").disabled = !first || selected.length > 120;
+        }
+        function resetMonths(keepMonth) {
+            const edit = byId("edit-plan");
+            edit.hidden = !student.value;
+            edit.href = student.selectedOptions[0]?.dataset.edit || "";
+            const previous = month.selectedIndex;
+            const rows = months.map((option, i) => {
+                const r = info(keyFor(year.value, i+1));
+                option.disabled = !r.enabled;
+                option.textContent = option.value + (r.status ? " · " + r.status : "");
+                return r;
+            });
+            let index = keepMonth && rows[previous]?.enabled ? previous : rows.findIndex(r => r.status === "Unpaid");
+            if (index < 0) index = rows.findIndex(r => r.enabled);
+            month.selectedIndex = index;
+            extraYear.value = year.value;
+            extras.clear();
+            refresh();
+        }
+        byId("find-student").oninput = event => {
+            const term = event.target.value.trim().toLowerCase();
+            const matches = options.slice(1).filter(o => o.textContent.toLowerCase().includes(term));
+            student.replaceChildren(options[0], ...matches);
+            student.selectedIndex = matches.length === 1 ? 1 : 0;
+            resetMonths(false);
+        };
+        student.onchange = year.onchange = () => resetMonths(false);
+        month.onchange = extraYear.onchange = refresh;
+        resetMonths(true);
+        if (byId("reselect")) {
+            month.selectedIndex = -1;
+            refresh();
+        }
+        window.addEventListener("pageshow", event => { if (event.persisted) resetMonths(true); });
     }
 
     document.querySelectorAll("[data-sort-table]").forEach((table) => {

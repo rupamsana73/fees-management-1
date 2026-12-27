@@ -92,16 +92,17 @@ def _send_notification(*, student, notification_type, subject, context, related_
 
 def send_payment_confirmation(payment, *, existing=None):
     student = payment.student
+    lines = list(FeePayment.objects.filter(student=student, batch_id=payment.batch_id).order_by("fee_period")) if payment.batch_id else [payment]
     context = {
         "student_name": student.name,
         "student_id": student.student_id,
-        "fee_month": payment.month,
-        "payment_amount": payment.amount_paid,
+        "fee_month": ", ".join(p.month for p in lines),
+        "payment_amount": sum(p.amount_paid for p in lines),
         "payment_date": payment.payment_date,
         "payment_method": payment.payment_method or "Cash",
-        "receipt_number": payment.receipt_number,
+        "receipt_number": ", ".join(p.receipt_number for p in lines),
         "monthly_fee": student.monthly_fee,
-        "total_paid": payment.total_paid_after_payment,
+        "total_paid": student.paid,
         "pending_amount": payment.remaining_balance,
         "client_name": "Debasis Kamila",
         "text_template": "emails/payment_confirmation.txt",

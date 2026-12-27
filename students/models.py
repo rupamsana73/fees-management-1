@@ -59,3 +59,13 @@ class FeeRateChange(models.Model):
     class Meta:
         ordering = ["effective"]
         constraints = [models.UniqueConstraint(fields=["student", "effective"], name="one_rate_change_per_month")]
+
+
+class PriorDue(models.Model):
+    """An explicitly assigned fee month before regular billing began."""
+    student = models.ForeignKey(Student, related_name="prior_dues", on_delete=models.CASCADE)
+    period = models.DateField()
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["student", "period"], name="unique_prior_due")]

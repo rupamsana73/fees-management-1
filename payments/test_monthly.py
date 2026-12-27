@@ -121,3 +121,66 @@ class MonthlyPaymentTests(TestCase):
         self.assertEqual(self.student.pending,1100)
         self.assertEqual(self.pay(month='February',year='2027').status_code,200)
         self.assertEqual(self.pay(year='2025').status_code,200)
+
+    def prior(self, year, months, amount=80):
+        return self.client.post(reverse('prior-dues', args=[self.student.pk]),
+                                dict(year=year, months=list(months), amount=amount))
+
+    @patch('payments.notifications.send_email', return_value=1)
+    def test_full_year_and_cross_year_collection(self, send):
+        self.prior(2024, range(1, 13))
+        self.prior(2025, [1], 95)
+        page = reverse('fee-ledger', args=[self.student.pk])
+        self.assertContains(self.client.get(page), '2024 · 0 paid · 12 unpaid · ₹960.00')
+        self.assertEqual(self.pay(year=2024, month='August', extra_month=[
+            '2024-09','2024-10','2024-11','2024-12','2025-01'], amount_paid=495).status_code, 302)
+        self.assertEqual(FeePayment.objects.count(), 6)
+        self.assertEqual(MailJob.objects.count(), 1)
+        process_one()
+        self.assertIn('January 2025', send.call_args.kwargs['text_content'])
+        self.assertIn('August 2024', send.call_args.kwargs['text_content'])
+        summary = '2024 · 5 paid · 7 unpaid · ₹560.00'
+        self.assertContains(self.client.get(page), summary)
+        user = self.student.user
+        user.must_change_password = False
+        user.save()
+        self.client.force_login(user)
+        response = self.client.get(reverse('student-dashboard'))
+        self.assertContains(response, summary)
+        self.assertNotContains(response, 'Add earlier unpaid months')
+        self.prior(2025, [2])
+        self.assertEqual(self.student.prior_dues.count(), 13)
+
+    def test_earlier_receipt_and_correction(self):
+        self.assertEqual(self.pay(year=2020, confirm_history='yes').status_code, 302)
+        self.assertEqual(self.student.pending, 1200)
+        p = FeePayment.objects.get()
+        self.client.post(reverse('mark-unpaid', args=[self.student.pk, p.pk]), {'confirm':'yes'})
+        self.assertEqual(self.student.pending, 1300)
+        self.assertEqual(self.pay(year=2020).status_code, 302)
+
+    def test_reject_batch_as_a_unit(self):
+        self.pay()
+        for extra in ['2026-12','2026-01','2027-01','invalid']:
+            self.assertEqual(self.pay(month='January', extra_month=[extra], amount_paid=200).status_code, 200)
+        self.assertEqual(FeePayment.objects.count(), 1)
+        self.assertEqual(MailJob.objects.count(), 1)
+
+    def test_class_income_by_receipt_month(self):
+        self.student.course = 'MCA'
+        self.student.save()
+        self.prior(2024, [1, 2])
+        self.pay(year=2024, month='January', extra_month=['2024-02'], amount_paid=160)
+        FeePayment.objects.update(payment_date=date(2025, 4, 9))
+        self.student.course = 'Other'
+        self.student.save()
+        url = reverse('admin-dashboard')
+        response = self.client.get(url, {'income_month':'2025-04'})
+        self.assertEqual(response.context['income_total'], 160)
+        group = response.context['income_classes'][0]
+        self.assertEqual(group['name'], 'MCA')
+        self.assertEqual(group['periods'], {'January 2024':80,'February 2024':80})
+        self.assertEqual(self.client.get(url, {'income_month':'2024-01'}).context['income_total'], 0)
+        p = FeePayment.objects.first()
+        self.client.post(reverse('mark-unpaid', args=[self.student.pk, p.pk]), {'confirm':'yes'})
+        self.assertEqual(self.client.get(url, {'income_month':'2025-04'}).context['income_total'], 80)

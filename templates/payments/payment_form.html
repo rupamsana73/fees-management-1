@@ -3,11 +3,12 @@
 {% block page_heading %}Add Payment{% endblock %}
 {% block content %}
 <div class="page-intro"><div><span class="eyebrow">Transactions</span><h1>Record a payment</h1>
-<p>Select one fee month. The payment date is recorded separately.</p></div>
+<p>Choose the first month, then add any other months paid together. Income is recorded today.</p></div>
 <a class="btn btn-outline-primary" href="{% url 'student-add' %}">Add student</a></div>
 <div class="row justify-content-center"><div class="col-12 col-xl-9"><section class="panel form-panel">
-<form method="post" id="monthly-payment">{% csrf_token %}
+<form method="post" id="monthly-payment" data-today="{{ today_month }}">{% csrf_token %}
 {{ form.non_field_errors }}
+{% if form.errors %}<p class="alert alert-warning" id="reselect">No payment saved. Select the fee months again before submitting.</p>{% endif %}
 <div class="form-grid">
     <div class="form-field wide-field">
         <label for="find-student">Find student</label>
@@ -26,9 +27,24 @@
     </div>
     {% for field in form %}{% if field.name != 'student' %}
     <div class="form-field {% if field.name == 'remarks' %}wide-field{% endif %}">
-        <label for="{{ field.id_for_label }}">{% if field.name == 'amount_paid' %}Monthly fee (₹){% else %}{{ field.label }}{% endif %}</label>
+        <label for="{{ field.id_for_label }}">{% if field.name == 'amount_paid' %}Total received (₹){% else %}{{ field.label }}{% endif %}</label>
         {{ field }}{{ field.errors }}
     </div>
+    {% if field.name == 'month' %}
+    <div class="wide-field" id="batch" hidden>
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+            <label for="extra-year">Additional months</label>
+            <select id="extra-year" class="form-select w-auto"></select>
+            <button class="btn btn-outline-primary btn-sm" type="button" id="all-unpaid">Select all unpaid</button>
+        </div>
+        <div id="extra-months" class="month-options"></div>
+        <div id="chosen-months" aria-live="polite"></div>
+        <div id="extra-fields"></div>
+        <label id="history-warning" hidden><input type="checkbox" name="confirm_history" value="yes">
+            I confirm these earlier payments and amounts. Only selected months will be recorded.
+            To set a different earlier fee, add unpaid months in Monthly fees first.</label>
+    </div>
+    {% endif %}
     {% if field.name == 'amount_paid' %}
     <div class="balance-preview" aria-live="polite"><span>Balance after payment</span><strong data-pending-preview>—</strong><small id="fee-state">Select a student</small></div>
     {% endif %}

@@ -15,7 +15,7 @@ class FeePlanForm(forms.ModelForm):
         start = self.cleaned_data.get("admission_date") or self.instance.admission_date or local_today()
         if start.year < 2000:
             raise forms.ValidationError("Choose a date from 2000 onwards.")
-        if self.instance.pk and self.instance.payments.filter(fee_period__lt=start.replace(day=1)).exists():
+        if self.instance.pk and start != self.instance.admission_date and self.instance.payments.filter(fee_period__lt=start.replace(day=1)).exists():
             raise forms.ValidationError("Admission cannot start after a paid month.")
         return start
 
@@ -28,7 +28,7 @@ class AddStudentForm(FeePlanForm):
             "name": "Full Name",
             "email": "Email",
             "phone": "Phone",
-            "course": "Course",
+            "course": "Class / Course",
             "monthly_fee": "Monthly fee (₹)",
             "admission_date": "Admission Date",
             "status": "Status",
@@ -79,7 +79,7 @@ class StudentForm(FeePlanForm):
             "name": "Full Name",
             "email": "Email",
             "phone": "Phone",
-            "course": "Course",
+            "course": "Class / Course",
             "monthly_fee": "Monthly fee (₹)",
             "admission_date": "Admission Date",
             "status": "Status",

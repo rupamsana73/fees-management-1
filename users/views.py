@@ -76,6 +76,31 @@ def home(request):
     return redirect_for_role(request.user)
 
 
+def class_income(request, today):
+    try:
+        month = date.fromisoformat(request.GET.get("income_month", "") + "-01")
+        if not 2000 <= month.year <= today.year or month > today:
+            raise ValueError
+    except ValueError:
+        month = today.replace(day=1)
+    receipts = FeePayment.objects.filter(payment_date__year=month.year,
+        payment_date__month=month.month).select_related("student").order_by("fee_period", "pk")
+    groups = {}
+    for receipt in receipts:
+        course = receipt.course_at_payment if receipt.course_at_payment is not None else receipt.student.course
+        name = course.strip() or "Unassigned"
+        group = groups.setdefault(name.casefold(), dict(name=name, students=set(), periods={}, total=ZERO))
+        group["students"].add(receipt.student_id)
+        group["total"] += receipt.amount_paid
+        periods = group["periods"]
+        periods[receipt.month] = periods.get(receipt.month, ZERO) + receipt.amount_paid
+    return {
+        "income_period": month, "income_limit": today,
+        "income_classes": sorted(groups.values(), key=lambda g: g["name"].casefold()),
+        "income_total": sum((g["total"] for g in groups.values()), ZERO),
+    }
+
+
 @login_required
 def admin_dashboard(request):
     if request.user.role not in {User.Role.ADMIN, User.Role.TEACHER}:
@@ -85,7 +110,8 @@ def admin_dashboard(request):
     total_students = len(students)
     total_collected = sum((s.paid_total for s in students), ZERO)
     total_pending = sum((s.pending_total for s in students), ZERO)
-    today = date.today()
+    from students.ledger import local_today
+    today = local_today()
     this_month_collection = (
         FeePayment.objects.filter(payment_date__year=today.year, payment_date__month=today.month)
         .aggregate(total=Sum("amount_paid"))["total"]
@@ -118,6 +144,7 @@ def admin_dashboard(request):
             "month_labels": month_labels,
             "month_values": month_values,
             "recent_payments": recent_payments,
+            **class_income(request, today),
         },
     )
 

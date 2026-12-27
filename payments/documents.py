@@ -83,7 +83,7 @@ def statement(s):
         ("Account summary",table(["Current rate","Paid months","Unpaid months","Collected","Outstanding"],
             [[money(s.monthly_fee),str(s.paid_count),str(len(s.unpaid)),money(s.paid_total),money(s.pending_total)]],
             [35,32,35,38,40],[0,3,4])),
-        ("Admission to current month",table(["Fee month","Status","Paid on","Receipt","Fee"],
+        ("Fees by month",table(["Fee month","Status","Paid on","Receipt","Fee"],
             rows,[40,25,35,46,34],[4]))])
 
 

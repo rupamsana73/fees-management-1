@@ -301,3 +301,13 @@ html[data-theme="dark"] .receipt-panel { color: #111827; background: #fff; }
  .fee-months td:nth-child(even) { text-align:right; }
  .fee-months small { margin-left:auto; }
 }
+
+/* Month selection on the receipt and earlier dues forms */
+.month-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr)); gap:8px; margin:12px 0; }
+.month-options label,#chosen-months>* { display:flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; font-size:.85rem; color:inherit; background:var(--surface); }
+.month-options label:has(:checked),#chosen-months>* { background:var(--surface-raised); border-color:#7774ec; }
+.month-options label:has(:disabled:not(:checked)) { opacity:.62; }
+.month-options label:has(:enabled) { cursor:pointer; }
+.month-options input,#history-warning input,#all-prior { width:17px; height:17px; accent-color:#635bdb; }
+#chosen-months { display:flex; flex-wrap:wrap; gap:6px; }
+#history-warning { margin-top:12px; line-height:1.6; }

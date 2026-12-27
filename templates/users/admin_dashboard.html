@@ -20,6 +20,28 @@
     <article class="stat-card accent-amber"><div class="stat-card-top"><span class="stat-icon"><i class="bi bi-calendar2-check-fill"></i></span><span class="stat-kicker">This month</span></div><strong class="stat-number">{{ this_month_collection|floatformat:2 }}</strong><span class="stat-label">Collected this month</span></article>
 </div>
 
+<section class="panel mb-4" id="income">
+    <div class="panel-heading flex-wrap gap-3">
+        <div><span class="eyebrow">Received in {{ income_period|date:"F Y" }}</span>
+            <h2>Income by class · ₹{{ income_total|floatformat:2 }}</h2>
+        </div>
+        <form method="get" action="#income" class="d-flex gap-2 align-items-end flex-wrap">
+            <label>Collection month
+                <input type="month" class="form-control" name="income_month" min="2000-01" max="{{ income_limit|date:'Y-m' }}" value="{{ income_period|date:'Y-m' }}" required>
+            </label>
+            <button class="btn btn-outline-primary" type="submit">Show income</button>
+        </form>
+    </div>
+    <p class="muted-text">Includes arrears received this month. Cancelled receipts are excluded.</p>
+    <div class="table-responsive"><table class="table premium-table mb-0">
+        <thead><tr><th>Class / Course</th><th>Students</th><th>Fee months covered</th><th class="text-end">Received</th></tr></thead>
+        <tbody>{% for group in income_classes %}
+        <tr><th scope="row">{{ group.name }}</th><td>{{ group.students|length }}</td>
+        <td>{% for label, amount in group.periods.items %}<div>{{ label }} · ₹{{ amount|floatformat:2 }}</div>{% endfor %}</td>
+        <td class="text-end amount-positive">₹{{ group.total|floatformat:2 }}</td></tr>
+        {% empty %}<tr><td colspan="4" class="empty-state">No payments received in this month.</td></tr>{% endfor %}</tbody>
+    </table></div>
+</section>
 <div class="dashboard-grid">
     <section class="panel chart-panel">
         <div class="panel-heading"><div><span class="eyebrow">Performance</span><h2>Collection trend</h2></div><span class="panel-badge"><i class="bi bi-graph-up-arrow"></i> Monthly</span></div>
