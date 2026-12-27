@@ -33,11 +33,14 @@ class LoginPortalTests(TestCase):
         self.assertContains(response, "Student Login")
         self.assertContains(response, "Teacher Login")
         self.assertContains(response, "Access Portal")
+        self.assertContains(response, 'class="flow-welcome"', count=1)
 
     def test_role_specific_login_forms_load(self):
         student_response = self.client.get(reverse("login"), {"role": "student"})
         teacher_response = self.client.get(reverse("login"), {"role": "teacher"})
 
+        self.assertNotContains(student_response, "flow-welcome")
+        self.assertNotContains(teacher_response, "flow-welcome")
         self.assertContains(student_response, "Login as Student")
         self.assertContains(teacher_response, "Login as Teacher")
         self.assertContains(student_response, "Contact your teacher/admin")

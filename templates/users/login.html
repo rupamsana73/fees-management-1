@@ -3,6 +3,32 @@
 {% block title %}Access Portal | FeeFlow | Student Fee Management System{% endblock %}
 
 {% block content %}
+{% if mode == "portal" %}
+<div class="flow-welcome" aria-hidden="true" hidden>
+    <div class="flow-signature">
+        <div class="flow-emblem">
+            <svg viewBox="0 0 48 48" width="76" height="76" fill="none">
+                <path d="M29.5 13H20a6 6 0 0 0-6 6v16m0-11h12m-12-5h13" pathLength="1"
+                      stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="3.2"/>
+            </svg>
+        </div>
+        <span>Welcome to</span>
+        <strong>Fee<span>Flow</span></strong>
+        <div class="flow-track"></div>
+    </div>
+</div>
+<script>
+(() => {
+    const intro = document.currentScript.previousElementSibling;
+    const skip = () => intro.remove();
+    intro.addEventListener("pointerdown", skip, {once:true});
+    document.addEventListener("keydown", skip, {once:true});
+    intro.addEventListener("animationend", event => {
+        if (event.target === intro) skip();
+    });
+})();
+</script>
+{% endif %}
 <div class="auth-page">
 <a class="auth-brand" href="{% url 'login' %}" aria-label="FeeFlow access portal">
     <span class="auth-brand-mark" aria-hidden="true">F</span>

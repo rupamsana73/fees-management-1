@@ -466,3 +466,79 @@ html[data-theme="dark"] .auth-choice-icon.teacher { color: #8de0ce; background: 
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Portal entrance. Hidden by default if styles fail or motion is reduced. */
+@media screen and (prefers-reduced-motion: no-preference) {
+    .flow-welcome[hidden] {
+        display: grid !important;
+        place-items: center;
+        position: fixed;
+        inset: 0;
+        z-index: 2050;
+        background: #edf0ff;
+        background: Canvas;
+        background:
+            radial-gradient(ellipse at 28% 28%, #7165ff20, transparent 48%),
+            radial-gradient(ellipse at 74% 75%, #26c5ae18, transparent 44%),
+            light-dark(#f7f8ff, #0e1121);
+        color: var(--auth-ink);
+        animation: flow-exit 1.65s ease both;
+    }
+    .flow-signature {
+        display: grid;
+        justify-items: center;
+        font-family: Inter, system-ui, sans-serif;
+        animation: flow-arrive .46s cubic-bezier(.2,.85,.25,1) both;
+    }
+    .flow-emblem {
+        position: relative;
+        border-radius: 29%;
+        background: linear-gradient(145deg,#8586ff,#5348e6 75%);
+        box-shadow: inset 0 1px 2px #ffffff66, 0 14px 36px #5248e638;
+        margin-bottom: 38px;
+    }
+    .flow-emblem svg { display: block; }
+    .flow-emblem path { stroke-dasharray: 1; animation: flow-sign .58s .07s ease-out both; }
+    .flow-emblem::before, .flow-emblem::after {
+        content: "";
+        position: absolute;
+        inset: -14px;
+        border-radius: 36%;
+        border: 1px solid #8885ff66;
+        animation: flow-ring 1.26s ease-out both;
+    }
+    .flow-emblem::after { animation-delay: .22s; }
+    .flow-signature > span {
+        color: var(--auth-muted);
+        font-size: .75rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: .26em;
+        animation: auth-message-enter .38s .14s both;
+    }
+    .flow-signature strong {
+        font-size: clamp(2.75rem, 9vw, 3.7rem);
+        line-height: 1.25;
+        font-weight: 800;
+        letter-spacing: -.065em;
+        animation: auth-message-enter .42s .21s both;
+    }
+    .flow-signature strong span { color: #8984f7; color: light-dark(#5854d9,#aaa7ff); }
+    .flow-track { height: 3px; width: 80%; background: var(--auth-line); border-radius: 6px; margin-top: 24px; }
+    .flow-track::after {
+        content: "";
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: linear-gradient(90deg,#7366ff,#26c9b1);
+        transform-origin: left;
+        animation: flow-fill 1.05s .18s cubic-bezier(.45,0,.15,1) both;
+    }
+    .flow-welcome ~ .auth-page .auth-choice { animation: flow-arrive .34s 1.22s backwards; }
+    .flow-welcome ~ .auth-page .auth-choice:last-child { animation-delay: 1.3s; }
+}
+@keyframes flow-sign { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes flow-ring { from { transform: scale(.76); opacity: 0; } 35% { opacity: 1; } to { transform: scale(1.48); opacity: 0; } }
+@keyframes flow-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes flow-arrive { from { opacity: 0; translate: 0 16px; } to { opacity: 1; translate: 0 0; } }
+@keyframes flow-exit { 0%, 76% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
