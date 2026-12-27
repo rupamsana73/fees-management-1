@@ -17,7 +17,7 @@
 <div class="auth-options">
     <a class="auth-choice" href="{% url 'login' %}?role=student">
         <div class="auth-choice-top">
-            <span class="auth-choice-icon student" aria-hidden="true">&#128105;&#8205;&#127891;</span>
+            <span class="auth-choice-icon student" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3.5 9 8.5-4.5L20.5 9 12 13.5 3.5 9Z"></path><path d="M6.5 10.7v4.1c3.1 2.3 7.9 2.3 11 0v-4.1M20.5 9v5"></path></svg></span>
             <h2>Student Login</h2>
             <p>View your fee summary, payment history, and personal progress.</p>
         </div>
@@ -25,7 +25,7 @@
     </a>
     <a class="auth-choice" href="{% url 'login' %}?role=teacher">
         <div class="auth-choice-top">
-            <span class="auth-choice-icon teacher" aria-hidden="true">&#128104;&#8205;&#127979;</span>
+            <span class="auth-choice-icon teacher" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="17" height="12" rx="2"></rect><path d="M8 7.5V5.8a1.8 1.8 0 0 1 1.8-1.8h4.4A1.8 1.8 0 0 1 16 5.8v1.7M3.5 12h17M10 12v2h4v-2"></path></svg></span>
             <h2>Teacher Login</h2>
             <p>Manage students, payments, reminders, reports, and institute operations.</p>
         </div>
@@ -59,7 +59,7 @@
                 <label for="id_password">Password</label>
                 <div class="auth-input-wrap">
                     {{ form.password }}
-                    <button class="auth-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false">&#128065;</button>
+                    <button class="auth-toggle" type="button" data-password-toggle aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.7"></circle></svg></button>
                 </div>
             </div>
             <button class="auth-submit" type="submit" data-login-submit><span data-submit-label>Login as {{ mode|title }}</span><span aria-hidden="true">&#8594;</span></button>
@@ -88,7 +88,9 @@ document.addEventListener('DOMContentLoaded', () => {
         password.type = visible ? 'text' : 'password';
         toggle.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
         toggle.setAttribute('aria-pressed', String(visible));
-        toggle.textContent = visible ? '\u{1F648}' : '\u{1F441}';
+        toggle.innerHTML = visible
+            ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 3 18 18M10.6 6.2A10.9 10.9 0 0 1 12 6c6.1 0 9.5 6 9.5 6a16.8 16.8 0 0 1-3.1 3.7M6.2 6.2C3.8 7.8 2.5 12 2.5 12s3.4 6 9.5 6c1.2 0 2.3-.3 3.3-.7"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>'
+            : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.7"></circle></svg>';
     });
     form?.addEventListener('submit', () => {
         if (!submit) return;
