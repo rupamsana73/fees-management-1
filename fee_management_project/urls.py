@@ -1,7 +1,17 @@
+import os
+from django.http import HttpResponse
+from django.views.decorators.cache import never_cache
 from django.contrib import admin
 from django.urls import include, path
 
+
+@never_cache
+def revision(request):
+    return HttpResponse(os.environ.get("RENDER_GIT_COMMIT", "local"), content_type="text/plain")
+
+
 urlpatterns = [
+    path("health/revision/", revision),
     path("admin/", admin.site.urls),
     path("", include("users.urls")),
     path("students/", include("students.urls")),

@@ -1,0 +1,35 @@
+name: Verify production
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: production-smoke
+  cancel-in-progress: true
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - name: Wait for Render and Vercel to serve this revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          site=https://fees-management-1-two.vercel.app
+          for attempt in {1..35}; do
+            if [[ "$(curl -fsS --max-time 10 "$site/revision.txt?sha=$GITHUB_SHA")" == "$GITHUB_SHA" ]] &&
+               [[ "$(curl -fsS --max-time 15 "$site/health/revision/?sha=$GITHUB_SHA")" == "$GITHUB_SHA" ]]; then
+              curl -fsS --retry 2 --max-time 30 "$site/login/?role=teacher" -o teacher.html
+              grep -q 'Login as Teacher' teacher.html
+              curl -fsS --retry 2 --max-time 30 "$site/login/?role=student" -o student.html
+              grep -q 'Login as Student' student.html
+              echo "Both deployments and login pages verified"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Production revision mismatch. Check CI and provider build logs."
+          exit 1
