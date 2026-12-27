@@ -199,6 +199,7 @@ if HOSTED_EMAIL and "BREVO_API_ENABLED" not in os.environ:
 
 PASSWORD_RESET_TIMEOUT = 1800
 PUBLIC_ORIGIN = "https://fees-management-1-two.vercel.app"
-SECURE_REFERRER_POLICY = "no-referrer"
+# HTTPS forms need same-origin referrers for Django CSRF validation.
+SECURE_REFERRER_POLICY = "same-origin"
 SESSION_COOKIE_HTTPONLY = True
 MIDDLEWARE.append("users.security.AccountGuard")
