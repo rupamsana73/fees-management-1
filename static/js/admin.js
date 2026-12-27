@@ -138,17 +138,22 @@ document.addEventListener("DOMContentLoaded", () => {
         const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
         function refreshFee() {
             const selected = student.selectedOptions[0];
-            const fee = Number(selected?.dataset.fee);
             const balance = Number(selected?.dataset.pending);
-            const months = paid[student.value] || [];
+            const months = paid[student.value] || {};
             for (const option of month.options) {
-                const settled = months.includes(option.value + " " + year.value);
-                option.textContent = option.value + (settled ? " — Paid" : "");
+                const row = months[option.value + " " + year.value];
+                option.disabled = !row;
+                option.textContent = option.value + (row ? (row.paid ? " — Paid" : " — Unpaid") : "");
             }
-            const settled = months.includes(month.value + " " + year.value);
+            if (student.value && (!month.value || month.selectedOptions[0]?.disabled)) {
+                const available = Array.from(month.options).filter(o => !o.disabled);
+                month.value = available[0]?.value || "";
+            }
+            const row = months[month.value + " " + year.value];
+            const fee = Number(row?.amount);
             const issue = !student.value ? (student.options.length === 1 ? "No matching student" : "Select a student")
-                : !fee ? "Set a monthly fee first" : settled ? "Already paid for this month"
-                : balance < fee ? "Insufficient outstanding balance" : "";
+                : !row ? "No fees for this year" : row.paid ? "Already paid for this month"
+                : !fee ? "Set a monthly fee first" : "";
             amount.value = fee > 0 ? fee.toFixed(2) : "";
             byId("record-fee").disabled = Boolean(issue);
             byId("fee-state").textContent = issue || month.value + " " + year.value + " · One full month";

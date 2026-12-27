@@ -1,0 +1,7 @@
+{% extends "admin_base.html" %}
+{% block title %}Monthly fees | FeeFlow{% endblock %}
+{% block page_heading %}Monthly fees{% endblock %}
+{% block content %}
+<a class="text-link" href="{% url 'student-list' %}">← All students</a>
+{% include "payments/months.html" %}
+{% endblock %}

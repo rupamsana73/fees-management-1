@@ -30,6 +30,7 @@ class AuditLog(models.Model):
         STUDENT_UPDATED = "STUDENT_UPDATED", "Student updated"
         STUDENT_STATUS_CHANGED = "STUDENT_STATUS_CHANGED", "Student status changed"
         CREDENTIALS_RESENT = "CREDENTIALS_RESENT", "Credentials resent"
+        PAYMENT_VOIDED = "PAYMENT_VOIDED", "Payment voided"
         PAYMENT_CREATED = "PAYMENT_CREATED", "Payment created"
         REMINDER_SENT = "REMINDER_SENT", "Reminder sent"
         NOTIFICATION_RETRIED = "NOTIFICATION_RETRIED", "Notification retried"

@@ -275,7 +275,7 @@ class AdvancedReportsTests(TestCase):
         response = self.client.get(reverse("reports"))
 
         self.assertContains(response, "Total Students")
-        self.assertContains(response, "Total Fees")
+        self.assertContains(response, "Fees billed")
         self.assertContains(response, "Total Collected")
         self.assertContains(response, "Total Pending")
         self.assertContains(response, "Date From")
@@ -392,6 +392,10 @@ class AdvancedReportsTests(TestCase):
 
 class NotificationTests(TestCase):
     def setUp(self):
+        from datetime import date
+        clock = patch("students.ledger.current_month", return_value=date(2026,12,1))
+        clock.start()
+        self.addCleanup(clock.stop)
         self.admin = User.objects.create_user(
             username="notification-admin",
             password="TeacherPass123!",
@@ -408,7 +412,7 @@ class NotificationTests(TestCase):
             name="Reminder Student",
             email="reminder@example.com",
             course="Physics",
-            total_fee=Decimal("1000.00"), monthly_fee=Decimal("250.00"),
+            admission_date=date(2026,9,1), monthly_fee=Decimal("250.00"),
         )
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
@@ -481,12 +485,9 @@ class NotificationTests(TestCase):
 
     @override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend")
     def test_zero_pending_fee_does_not_send_reminder(self):
-        FeePayment.objects.create(
-            student=self.student,
-            amount_paid=Decimal("1000.00"),
-            month="September 2026",
-            payment_method="Cash",
-        )
+        for month in ("September", "October", "November", "December"):
+            FeePayment.objects.create(student=self.student, amount_paid=Decimal("250.00"),
+                                      month=month+" 2026", payment_method="Cash")
         self.client.force_login(self.admin)
 
         response = self.client.post(reverse("student-send-fee-reminder", args=[self.student.pk]))

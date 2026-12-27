@@ -15,9 +15,12 @@ from .models import FeePayment
 @override_settings(HOSTED_EMAIL=True, BREVO_API_ENABLED=True, BREVO_API_KEY='mock')
 class MonthlyPaymentTests(TestCase):
     def setUp(self):
+        clock = patch('students.ledger.current_month', return_value=date(2026,12,1))
+        self.clock = clock.start()
+        self.addCleanup(clock.stop)
         self.client.force_login(User.objects.create_user(username='tester', role='teacher'))
         self.student, _, _ = create_student_with_account(dict(
-            name='Demo Student', email='demo@example.invalid', total_fee=1200, monthly_fee=100))
+            name='Demo Student', email='demo@example.invalid', admission_date=date(2026,1,8), monthly_fee=100))
         self.url = reverse('payment-add')
 
     def pay(self, **changes):
@@ -51,18 +54,70 @@ class MonthlyPaymentTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             FeePayment.objects.create(student=self.student, amount_paid=100, month='December 2026',
                                       fee_period=payment.fee_period)
+        self.assertEqual(self.pay(year='2027').status_code, 200)
+        self.clock.return_value = date(2027,12,1)
         self.assertEqual(self.pay(year='2027').status_code, 302)
         self.assertEqual(FeePayment.objects.count(), 2)
 
-    def test_legacy_and_exhausted(self):
+    def test_legacy_does_not_pay_other_months(self):
         FeePayment.objects.create(student=self.student, amount_paid=1200, month='December 2026')
         self.assertContains(self.pay(), 'already paid')
-        self.assertContains(self.pay(month='April'), 'outstanding balance')
         self.assertFalse(MailJob.objects.exists())
+        self.assertEqual(self.pay(month='April').status_code, 302)
 
     def test_fee_plan(self):
         data = dict(name='Demo', email=self.student.email, course='Math', status='active',
-                    total_fee='1200', monthly_fee='100')
+                    monthly_fee='110')
         self.assertTrue(StudentForm(data, instance=self.student).is_valid())
-        for fee in ('0', '', '110', '-50'):
+        for fee in ('0', '', '-50'):
             self.assertFalse(StudentForm({**data, 'monthly_fee':fee}, instance=self.student).is_valid())
+
+    def test_rollover_student_permissions_and_correction(self):
+        from students.ledger import prepare
+        self.clock.return_value = date(2026, 1, 1)
+        self.assertEqual(self.student.pending, 100)
+        self.clock.return_value = date(2026, 2, 1)
+        self.assertEqual(self.student.pending, 200)
+        self.assertEqual(self.pay(month='February', ledger=1).status_code, 302)
+        p = FeePayment.objects.get()
+        self.assertEqual([row['label'] for row in prepare(self.student).unpaid], ['January 2026'])
+        page = reverse('fee-ledger', args=[self.student.pk])
+        undo = reverse('mark-unpaid', args=[self.student.pk, p.pk])
+        self.assertContains(self.client.get(page), 'Mark January 2026 paid')
+        teacher = User.objects.get(username='tester')
+        student = self.student.user
+        student.must_change_password = False
+        student.save()
+        self.client.force_login(student)
+        dashboard = self.client.get(reverse('student-dashboard'))
+        self.assertContains(dashboard, 'January 2026')
+        self.assertContains(dashboard, p.receipt_number)
+        self.assertNotContains(dashboard, 'Mark unpaid')
+        self.assertEqual(self.client.post(undo, {'confirm':'yes'}).status_code, 302)
+        self.assertEqual(self.client.get(page).status_code, 302)
+        self.assertEqual(self.pay(month='January').status_code, 302)
+        self.assertEqual(FeePayment.objects.count(), 1)
+        pdf = reverse('fee-statement', args=[self.student.pk])
+        self.assertTrue(self.client.get(pdf).content.startswith(b'%PDF'))
+        self.assertEqual(self.client.get(reverse('fee-statement',args=[self.student.pk+1])).status_code,404)
+        self.client.force_login(teacher)
+        self.assertEqual(self.client.get(undo).status_code,405)
+        self.assertEqual(self.client.post(undo, {'confirm':'yes'}).status_code,302)
+        self.assertFalse(FeePayment.objects.exists())
+        self.assertEqual(self.student.pending,200)
+        self.assertEqual(self.pay(month='February').status_code,302)
+        self.assertNotEqual(FeePayment.objects.get().receipt_number,p.receipt_number)
+
+    def test_old_rate_and_year_boundary(self):
+        self.clock.return_value = date(2027,1,1)
+        self.student.monthly_fee = 140
+        self.student.save()
+        self.student.monthly_fee = 150
+        self.student.save()
+        self.assertEqual(self.student.pending, 1350)
+        self.assertEqual(self.pay(month='December', amount_paid='150').status_code,200)
+        self.assertEqual(self.pay(month='December').status_code,302)
+        self.assertEqual(self.pay(month='January',year='2027',amount_paid='150').status_code,302)
+        self.assertEqual(self.student.pending,1100)
+        self.assertEqual(self.pay(month='February',year='2027').status_code,200)
+        self.assertEqual(self.pay(year='2025').status_code,200)

@@ -8,7 +8,7 @@
     <div>
         <span class="eyebrow">Directory</span>
         <h1>Manage students</h1>
-        <p>Keep student profiles and fee balances up to date.</p>
+        <p>Open Monthly fees to mark a month paid or correct a payment.</p>
     </div>
     <button class="btn btn-primary action-button" type="button" data-bs-toggle="modal" data-bs-target="#addStudentModal">
         <i class="bi bi-person-plus-fill"></i> Add student
@@ -25,7 +25,7 @@
                 <tr>
                     <th data-sort-key="name">Name <i class="bi bi-chevron-expand sort-icon"></i></th>
                     <th data-sort-key="student-id">Student ID <i class="bi bi-chevron-expand sort-icon"></i></th>
-                    <th data-sort-key="total">Total Fee <i class="bi bi-chevron-expand sort-icon"></i></th>
+                    <th data-sort-key="total">Monthly fee <i class="bi bi-chevron-expand sort-icon"></i></th>
                     <th data-sort-key="paid">Paid <i class="bi bi-chevron-expand sort-icon"></i></th>
                     <th data-sort-key="pending">Pending <i class="bi bi-chevron-expand sort-icon"></i></th>
                     <th class="text-end">Actions</th>
@@ -36,11 +36,12 @@
                     <tr data-student-row>
                         <td><strong>{{ student.name }}</strong><small class="d-block muted-text">{{ student.course|default:"No course specified" }}</small></td>
                         <td>{{ student.student_id }}</td>
-                        <td data-sort-value="{{ student.total_fee }}">{{ student.total_fee|floatformat:2 }}<small class="d-block muted-text">{% if student.monthly_fee %}₹{{ student.monthly_fee|floatformat:2 }}/month{% else %}Set monthly fee{% endif %}</small></td>
+                        <td data-sort-value="{{ student.monthly_fee }}">{{ student.monthly_fee|default_if_none:"—" }}</td>
                         <td data-sort-value="{{ student.paid_total }}">{{ student.paid_total|floatformat:2 }}</td>
-                        <td data-sort-value="{{ student.pending_total }}">{% if student.pending_total > 0 %}<span class="status-badge status-danger">{{ student.pending_total|floatformat:2 }}</span>{% else %}<span class="status-badge status-success">Paid in full</span>{% endif %}</td>
+                        <td data-sort-value="{{ student.pending_total }}">{% if student.pending_total > 0 %}<span class="status-badge status-danger">{{ student.pending_total|floatformat:2 }}</span><small class="d-block muted-text">{{ student.unpaid|length }} unpaid</small>{% else %}<span class="status-badge status-success">Paid in full</span>{% endif %}</td>
                         <td class="text-end text-nowrap">
                             {% if hosted_email %}<form class="d-inline" method="post" action="{% url 'student-resend-credentials' student.pk %}">{% csrf_token %}<button class="icon-button" type="submit" title="Email password setup link" aria-label="Email password setup link"><i class="bi bi-envelope"></i></button></form>{% endif %}
+                            <a class="btn btn-sm btn-outline-primary" href="{% url 'fee-ledger' student.pk %}">Monthly fees</a>
                             <a class="icon-button" href="{% url 'payment-add' %}?student={{ student.pk }}" title="Record monthly fee" aria-label="Record monthly fee for {{ student.name }}"><i class="bi bi-wallet2"></i></a>
                             <a class="icon-button" href="{% url 'student-edit' student.pk %}" title="Edit student"><i class="bi bi-pencil-square"></i></a>
                             <form class="d-inline" method="post" action="{% url 'student-delete' student.pk %}">{% csrf_token %}<button class="icon-button danger" type="submit" title="Delete student"><i class="bi bi-trash3"></i></button></form>
@@ -67,9 +68,10 @@
             <form method="post" data-create-student action="{% url 'student-add' %}">
                 {% csrf_token %}
                 <div class="modal-body">
+                    <p class="muted-text">Monthly fees start in the admission month.</p>
                     <div class="form-grid">
                         {% for field in add_form %}
-                            <div class="form-field {% if field.name in 'name email total_fee' %}wide-field{% endif %}">
+                            <div class="form-field {% if field.name in 'name email monthly_fee' %}wide-field{% endif %}">
                                 <label for="{{ field.id_for_label }}">{{ field.label }}{% if field.field.required %} <span class="text-danger">*</span>{% endif %}</label>
                                 {{ field }}
                                 {% for error in field.errors %}

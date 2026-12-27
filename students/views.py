@@ -21,6 +21,7 @@ from payments.notifications import NoPendingFeeError, ReminderCooldownError, sen
 from fee_management_project.email_service import send_email
 
 from .decorators import admin_required
+from .ledger import accounts
 from .forms import AddStudentForm, StudentForm
 from .models import Student
 from .utils import create_student_with_account, generate_temporary_password
@@ -79,29 +80,16 @@ def student_list(request):
 
 
 def student_balance_queryset():
-    return Student.objects.select_related("user").annotate(
-        paid_total=Coalesce(
-            Sum("payments__amount_paid"),
-            Value(Decimal("0.00")),
-            output_field=DecimalField(max_digits=12, decimal_places=2),
-        )
-    ).annotate(
-        pending_total=ExpressionWrapper(
-            F("total_fee") - F("paid_total"),
-            output_field=DecimalField(max_digits=12, decimal_places=2),
-        )
-    ).order_by("name")
+    return accounts(Student.objects.order_by("name"))
 
 
 @login_required
 @admin_required
 def pending_fees(request):
-    reminder_history = Notification.objects.filter(
-        notification_type=Notification.NotificationType.FEE_REMINDER
-    ).order_by("-sent_at")
-    students = student_balance_queryset().filter(pending_total__gt=0).order_by("-pending_total").prefetch_related(
-        Prefetch("notifications", queryset=reminder_history, to_attr="reminder_history")
-    )
+    history = Notification.objects.filter(notification_type=Notification.NotificationType.FEE_REMINDER).order_by("-sent_at")
+    rows = accounts(Student.objects.prefetch_related(
+        Prefetch("notifications", queryset=history, to_attr="reminder_history")))
+    students = sorted((s for s in rows if s.pending_total > 0), key=lambda s: -s.pending_total)
     for student in students:
         student.last_reminder = student.reminder_history[0] if student.reminder_history else None
     return render(request, "students/pending_fees.html", {"students": students})
@@ -143,7 +131,6 @@ def student_add(request):
             "phone": form.cleaned_data.get("phone", ""),
             "course": form.cleaned_data.get("course", ""),
             "monthly_fee": form.cleaned_data["monthly_fee"],
-            "total_fee": form.cleaned_data["total_fee"],
             "admission_date": form.cleaned_data.get("admission_date"),
             "status": form.cleaned_data.get("status", Student.Status.ACTIVE),
         }

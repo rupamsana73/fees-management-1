@@ -100,7 +100,7 @@ def send_payment_confirmation(payment, *, existing=None):
         "payment_date": payment.payment_date,
         "payment_method": payment.payment_method or "Cash",
         "receipt_number": payment.receipt_number,
-        "total_fee": student.total_fee,
+        "monthly_fee": student.monthly_fee,
         "total_paid": payment.total_paid_after_payment,
         "pending_amount": payment.remaining_balance,
         "client_name": "Debasis Kamila",
@@ -118,7 +118,8 @@ def send_payment_confirmation(payment, *, existing=None):
 
 
 def send_fee_reminder(student, *, force=False, existing=None):
-    pending_amount = max(student.pending, Decimal("0.00"))
+    from students.ledger import prepare
+    pending_amount = prepare(student).pending_total
     if pending_amount <= Decimal("0.00"):
         raise NoPendingFeeError("Student has no pending fee.")
 
@@ -134,7 +135,8 @@ def send_fee_reminder(student, *, force=False, existing=None):
     context = {
         "student_name": student.name,
         "student_id": student.student_id,
-        "total_fee": student.total_fee,
+        "monthly_fee": student.monthly_fee,
+        "unpaid_months": ", ".join(r["label"] for r in student.unpaid),
         "amount_paid": student.paid,
         "pending_amount": pending_amount,
         "client_name": "Debasis Kamila",

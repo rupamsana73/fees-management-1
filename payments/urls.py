@@ -3,6 +3,9 @@ from django.urls import path
 from . import views
 
 urlpatterns = [
+    path("months/<int:pk>/", views.fee_ledger, name="fee-ledger"),
+    path("months/<int:pk>/statement.pdf", views.statement_pdf, name="fee-statement"),
+    path("months/<int:pk>/<int:payment_id>/unpaid/", views.mark_unpaid, name="mark-unpaid"),
     path("add/", views.payment_add, name="payment-add"),
     path("reports/", views.reports, name="reports"),
     path("reports/export/csv/", views.reports_csv, name="reports-csv"),

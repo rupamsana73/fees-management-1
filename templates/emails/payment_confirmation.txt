@@ -14,7 +14,6 @@ Payment Amount: ₹{{ payment_amount|floatformat:2 }}
 Payment Date: {{ payment_date|date:"d F Y" }}
 Payment Method: {{ payment_method }}
 Receipt Number: {{ receipt_number }}
-Total Fee: ₹{{ total_fee|floatformat:2 }}
 Total Paid: ₹{{ total_paid|floatformat:2 }}
 Remaining Balance: ₹{{ pending_amount|floatformat:2 }}
 

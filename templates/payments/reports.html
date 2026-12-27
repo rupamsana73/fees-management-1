@@ -8,7 +8,7 @@
 	<div>
 		<span class="eyebrow">Insights</span>
 		<h1>FeeFlow Financial Reports</h1>
-		<p>Monitor fees, collections, and student payment progress across the entire institute.</p>
+		<p>Balances cover all months since admission. Date and method filters apply to collections only.</p>
 	</div>
 </div>
 
@@ -26,9 +26,9 @@
 		<span class="stat-label">Active records in report</span>
 	</article>
 	<article class="stat-card accent-teal">
-		<div class="stat-card-top"><span class="stat-icon"><i class="bi bi-currency-rupee"></i></span><span class="stat-kicker">Total Fees</span></div>
+		<div class="stat-card-top"><span class="stat-icon"><i class="bi bi-currency-rupee"></i></span><span class="stat-kicker">Fees billed</span></div>
 		<strong class="stat-number">{{ report_total_fees|floatformat:2 }}</strong>
-		<span class="stat-label">Total fee value</span>
+		<span class="stat-label">From admission through this month</span>
 	</article>
 	<article class="stat-card accent-emerald">
 		<div class="stat-card-top"><span class="stat-icon"><i class="bi bi-wallet2"></i></span><span class="stat-kicker">Total Collected</span></div>
@@ -92,12 +92,12 @@
 			</select>
 		</div>
 		<div class="col-md-3">
-			<label class="form-label" for="payment_status">Payment Status</label>
+			<label class="form-label" for="payment_status">Payment Status by student</label>
 			<select id="payment_status" class="form-select" name="payment_status">
 				<option value="">All Statuses</option>
-				<option value="PAID" {% if selected_payment_status == 'PAID' %}selected{% endif %}>PAID</option>
-				<option value="PARTIAL" {% if selected_payment_status == 'PARTIAL' %}selected{% endif %}>PARTIAL</option>
-				<option value="PENDING" {% if selected_payment_status == 'PENDING' %}selected{% endif %}>PENDING</option>
+				<option value="PAID" {% if selected_payment_status == 'PAID' %}selected{% endif %}>All months paid</option>
+				<option value="PARTIAL" {% if selected_payment_status == 'PARTIAL' %}selected{% endif %}>Some months unpaid</option>
+				<option value="PENDING" {% if selected_payment_status == 'PENDING' %}selected{% endif %}>All months unpaid</option>
 			</select>
 		</div>
 		<div class="col-md-3">
@@ -200,7 +200,7 @@
 				<tr>
 					<th>Student</th>
 					<th>Course</th>
-					<th>Total Fee</th>
+					<th>Billed</th>
 					<th>Collected</th>
 					<th>Pending</th>
 					<th>Last Payment</th>
@@ -213,7 +213,7 @@
 						<td>{{ student.course }}</td>
 						<td>{{ student.total_fee|floatformat:2 }}</td>
 						<td>{{ student.paid_total|floatformat:2 }}</td>
-						<td>{{ student.pending_total|floatformat:2 }}</td>
+						<td>{{ student.pending_total|floatformat:2 }}<small class="d-block muted-text">{{ student.unpaid }}</small></td>
 						<td>{% if student.last_payment_date %}{{ student.last_payment_date|date:"d M Y" }}{% else %}—{% endif %}</td>
 					</tr>
 				{% empty %}
@@ -236,7 +236,8 @@
 			<thead>
 				<tr>
 					<th>Receipt</th>
-					<th>Date</th>
+					<th>Fee month</th>
+                    <th>Received on</th>
 					<th>Student</th>
 					<th>Course</th>
 					<th>Amount</th>
@@ -249,7 +250,7 @@
 				{% for payment in payment_rows %}
 					<tr>
 						<td><a href="{{ payment.student_url }}">{{ payment.receipt_number }}</a></td>
-						<td>{{ payment.payment_date|date:"d M Y" }}<small class="d-block muted-text">For {{ payment.fee_month }}</small></td>
+						<td>{{ payment.fee_month }}</td><td>{{ payment.payment_date|date:"d M Y" }}</td>
 						<td>{{ payment.student_name }}</td>
 						<td>{{ payment.course }}</td>
 						<td>{{ payment.amount_paid|floatformat:2 }}</td>
@@ -258,7 +259,7 @@
 						<td><span class="status-badge {% if payment.status == 'PAID' %}status-success{% elif payment.status == 'PARTIAL' %}status-warning{% else %}status-danger{% endif %}">{{ payment.status }}</span></td>
 					</tr>
 				{% empty %}
-					<tr><td class="empty-state" colspan="8">No payment records available for the selected filters.</td></tr>
+					<tr><td class="empty-state" colspan="9">No payment records available for the selected filters.</td></tr>
 				{% endfor %}
 			</tbody>
 		</table>

@@ -269,3 +269,35 @@ html[data-theme="dark"] .receipt-panel { color: #111827; background: #fff; }
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Monthly statements */
+.fee-banner,.fee-due { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin:18px 0; }
+.fee-banner { justify-content:space-between; color:white; padding:clamp(20px,4vw,36px); border-radius:22px; background:radial-gradient(ellipse at 96% 0%,#157771,transparent 54%),linear-gradient(118deg,#202451,#4446ae); }
+.fee-banner small { color:#c1ede8; letter-spacing:.06em; font-weight:600; }
+.fee-banner h1 { font-size:clamp(1.5rem,3vw,2.1rem); font-weight:750; letter-spacing:-.04em; margin:.6rem 0; overflow-wrap:anywhere; }
+.fee-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
+.fee-summary article { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:20px; box-shadow:var(--shadow); }
+.fee-summary span { font-size:.82rem; color:var(--muted); }
+.fee-summary strong { display:block; font-size:clamp(1.05rem,2vw,1.45rem); margin-top:8px; overflow-wrap:anywhere; }
+.fee-summary article:first-child { border-left:4px solid var(--teal); }
+.fee-summary article:nth-child(2),.fee-due { border-left:4px solid var(--amber); }
+.fee-due { background:var(--surface); border-radius:12px; padding:16px; gap:10px; }
+.fee-due span { background:var(--surface-raised); border:1px solid var(--line); border-radius:8px; padding:6px 10px; }
+.fee-year { padding:14px 0; border-top:1px solid var(--line); }
+.fee-year>summary { font-weight:700; }
+.fee-months { margin-top:14px; width:100%; font-variant-numeric:tabular-nums; font-size:.85rem; }
+.fee-months th,.fee-months td { padding:14px 8px; border-bottom:1px solid var(--line); }
+.fee-months thead { color:var(--muted); background:var(--surface-raised); }
+.fee-months small { display:block; max-width:165px; margin:6px 0; }
+.fee-months tbody tr:hover { background:var(--surface-raised); }
+@media(max-width:980px) {
+ .fee-summary { grid-template-columns:1fr 1fr; gap:8px; }
+ .fee-summary article { padding:12px; }
+ .fee-summary article:last-child { grid-column:1/-1; }
+ .fee-months thead { position:absolute; clip-path:inset(100%); width:1px; height:1px; overflow:hidden; }
+ .fee-months,.fee-months tbody { display:block; }
+ .fee-months tr { display:grid; grid-template-columns:1fr 1fr; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
+ .fee-months td,.fee-months th { border:0; padding:5px 0; overflow-wrap:anywhere; }
+ .fee-months td:nth-child(even) { text-align:right; }
+ .fee-months small { margin-left:auto; }
+}

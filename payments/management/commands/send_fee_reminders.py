@@ -15,17 +15,11 @@ class Command(BaseCommand):
     help = "Send fee reminders to students with pending balances."
 
     def handle(self, *args, **options):
-        students = Student.objects.filter(status="active", user__is_active=True).annotate(
-            paid_total=Coalesce(
-                Sum("payments__amount_paid"),
-                Value(Decimal("0.00")),
-                output_field=DecimalField(max_digits=12, decimal_places=2),
-            )
-        ).filter(total_fee__gt=0, paid_total__lt=F("total_fee")).order_by("pk")
+        students = Student.objects.filter(status="active", user__is_active=True).prefetch_related("payments", "rates")
         sent = skipped = failed = 0
-
-        for student in students.iterator():
-            student._paid_total = student.paid_total
+        for student in students.iterator(chunk_size=200):
+            if student.pending <= 0:
+                continue
             try:
                 notification = send_fee_reminder(student)
             except ReminderCooldownError:

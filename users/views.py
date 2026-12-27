@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from payments.models import FeePayment
 from students.models import Student
+from students.ledger import prepare, accounts, ZERO
 
 from .audit import record_audit
 from students.decorators import admin_only
@@ -80,17 +81,10 @@ def admin_dashboard(request):
     if request.user.role not in {User.Role.ADMIN, User.Role.TEACHER}:
         return redirect("student-dashboard")
 
-    students = Student.objects.annotate(
-        paid_total=Coalesce(
-            Sum("payments__amount_paid"),
-            Value(Decimal("0.00")),
-            output_field=DecimalField(max_digits=12, decimal_places=2),
-        )
-    )
-    total_students = students.count()
-    total_collected = students.aggregate(total=Sum("paid_total"))["total"] or Decimal("0.00")
-    total_fee = students.aggregate(total=Sum("total_fee"))["total"] or Decimal("0.00")
-    total_pending = total_fee - total_collected
+    students = accounts(Student.objects.all())
+    total_students = len(students)
+    total_collected = sum((s.paid_total for s in students), ZERO)
+    total_pending = sum((s.pending_total for s in students), ZERO)
     today = date.today()
     this_month_collection = (
         FeePayment.objects.filter(payment_date__year=today.year, payment_date__month=today.month)
@@ -134,14 +128,7 @@ def student_dashboard(request):
     student = get_student_or_redirect(request)
     if student is None:
         return redirect("student-profile-missing")
-    paid = student.paid
-    pending = student.pending
-    progress = min((paid / student.total_fee * 100) if student.total_fee else Decimal("0"), Decimal("100"))
-    return render(
-        request,
-        "users/student_dashboard.html",
-        {"student": student, "paid": paid, "pending": pending, "progress": progress},
-    )
+    return render(request, "users/student_dashboard.html", {"student": prepare(student)})
 
 
 @login_required
@@ -150,8 +137,8 @@ def payment_history(request):
     student = get_student_or_redirect(request)
     if student is None:
         return redirect("student-profile-missing")
-    payments = student.payments.order_by("-payment_date", "-id")
-    return render(request, "users/payment_history.html", {"student": student, "payments": payments})
+    return render(request, "users/payment_history.html", {
+        "student": prepare(student), "payments": student.payments.order_by("fee_period", "payment_date", "id")})
 
 
 @login_required

@@ -9,7 +9,7 @@ This is a friendly reminder that your student fee account has an outstanding bal
 
 Student Name: {{ student_name }}
 Student ID: {{ student_id }}
-Total Fee: ₹{{ total_fee|floatformat:2 }}
+Unpaid months: {{ unpaid_months }}
 Amount Paid: ₹{{ amount_paid|floatformat:2 }}
 Pending Amount: ₹{{ pending_amount|floatformat:2 }}
 

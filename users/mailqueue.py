@@ -53,6 +53,8 @@ def deliver(job):
     if note.status == 'SENT':
         return True
     if job.kind == 'payment' and note.related_payment_id:
+        if note.related_payment.voided_at:
+            return False
         send_payment_confirmation(note.related_payment, existing=note)
     elif job.kind == "reminder" and note.student.status == "active":
         try:

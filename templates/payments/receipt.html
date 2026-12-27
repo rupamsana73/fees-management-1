@@ -59,11 +59,10 @@
     <div class="receipt-section">
         <h3>Fee Summary</h3>
         <div class="receipt-grid">
-            <div><span>Total Fee</span><strong>₹{{ payment.student.total_fee|floatformat:2 }}</strong></div>
             <div><span>Previously Paid</span><strong>₹{{ previous_paid|floatformat:2 }}</strong></div>
             <div><span>This Payment</span><strong>₹{{ current_payment|floatformat:2 }}</strong></div>
             <div><span>Total Paid</span><strong>₹{{ total_paid_after_payment|floatformat:2 }}</strong></div>
-            <div><span>Remaining Balance</span><strong>₹{{ pending|floatformat:2 }}</strong></div>
+            <div><span>Current outstanding</span><strong>₹{{ pending|floatformat:2 }}</strong></div>
             <div><span>Payment Status</span><strong>{{ payment_status }}</strong></div>
         </div>
     </div>

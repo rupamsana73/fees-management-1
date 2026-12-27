@@ -6,7 +6,15 @@ from django.db import models
 from students.models import Student
 
 
+class CurrentPayments(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(voided_at__isnull=True)
+
+
 class FeePayment(models.Model):
+    objects = CurrentPayments()
+    all_records = models.Manager()
+    voided_at = models.DateTimeField(null=True, editable=False)
     student = models.ForeignKey(
         Student,
         on_delete=models.CASCADE,
@@ -23,7 +31,7 @@ class FeePayment(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=("student", "fee_period"), name="one_student_payment_per_month"),
+            models.UniqueConstraint(fields=("student", "fee_period"), condition=models.Q(voided_at__isnull=True), name="one_active_receipt_per_month"),
             models.UniqueConstraint(
                 fields=("transaction_id",),
                 condition=~models.Q(transaction_id=""),
@@ -44,7 +52,7 @@ class FeePayment(models.Model):
         year = date.today().year
         prefix = f"FF-{year}-"
         latest = (
-            cls.objects.filter(receipt_number__startswith=prefix)
+            cls.all_records.filter(receipt_number__startswith=prefix)
             .order_by("-receipt_number")
             .values_list("receipt_number", flat=True)
             .first()
@@ -56,10 +64,6 @@ class FeePayment(models.Model):
             except ValueError:
                 next_number = 1
         return f"{prefix}{next_number:06d}"
-
-    @property
-    def total_fee(self):
-        return self.student.total_fee
 
     @property
     def previous_paid(self):
@@ -77,15 +81,11 @@ class FeePayment(models.Model):
 
     @property
     def remaining_balance(self):
-        return max(self.total_fee - self.total_paid_after_payment, Decimal("0.00"))
+        return self.student.pending
 
     @property
     def payment_status(self):
-        if self.total_paid_after_payment >= self.total_fee:
-            return "PAID"
-        if self.total_paid_after_payment > Decimal("0.00"):
-            return "PARTIAL"
-        return "PENDING"
+        return "VOID" if self.voided_at else "PAID"
 
     @property
     def formatted_amount(self):

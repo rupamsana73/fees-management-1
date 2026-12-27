@@ -15,7 +15,6 @@
         <tr><td style="padding:10px;border:1px solid #edf1f7;font-weight:700;">Payment Date</td><td style="padding:10px;border:1px solid #edf1f7;">{{ payment_date|date:"d F Y" }}</td></tr>
         <tr><td style="padding:10px;border:1px solid #edf1f7;font-weight:700;">Payment Method</td><td style="padding:10px;border:1px solid #edf1f7;">{{ payment_method }}</td></tr>
         <tr><td style="padding:10px;border:1px solid #edf1f7;font-weight:700;">Receipt Number</td><td style="padding:10px;border:1px solid #edf1f7;">{{ receipt_number }}</td></tr>
-        <tr><td style="padding:10px;border:1px solid #edf1f7;font-weight:700;">Total Fee</td><td style="padding:10px;border:1px solid #edf1f7;">₹{{ total_fee|floatformat:2 }}</td></tr>
         <tr><td style="padding:10px;border:1px solid #edf1f7;font-weight:700;">Total Paid</td><td style="padding:10px;border:1px solid #edf1f7;">₹{{ total_paid|floatformat:2 }}</td></tr>
         <tr><td style="padding:10px;border:1px solid #edf1f7;font-weight:700;">Remaining Balance</td><td style="padding:10px;border:1px solid #edf1f7;">₹{{ pending_amount|floatformat:2 }}</td></tr>
       </table>

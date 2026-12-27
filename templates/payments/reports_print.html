@@ -43,7 +43,7 @@
     </section>
     <section class="summary">
         <div class="summary-item">Total Students<strong>{{ report_total_students }}</strong></div>
-        <div class="summary-item">Total Fees<strong>{{ report_total_fees|floatformat:2 }}</strong></div>
+        <div class="summary-item">Fees billed<strong>{{ report_total_fees|floatformat:2 }}</strong></div>
         <div class="summary-item">Collected<strong>{{ report_collected|floatformat:2 }}</strong></div>
         <div class="summary-item">Pending<strong>{{ report_pending|floatformat:2 }}</strong></div>
     </section>
@@ -51,7 +51,7 @@
         <h2>Student Fee Report</h2>
         <div class="table-responsive">
             <table class="table table-bordered">
-                <thead><tr><th>Student</th><th>Student ID</th><th>Course</th><th>Total Fee</th><th>Collected</th><th>Pending</th><th>Last Payment</th></tr></thead>
+                <thead><tr><th>Student</th><th>Student ID</th><th>Course</th><th>Billed</th><th>Collected</th><th>Pending</th><th>Last Payment</th></tr></thead>
                 <tbody>{% for row in student_rows %}<tr><td>{{ row.name }}</td><td>{{ row.student_id }}</td><td>{{ row.course }}</td><td>{{ row.total_fee|floatformat:2 }}</td><td>{{ row.paid_total|floatformat:2 }}</td><td>{{ row.pending_total|floatformat:2 }}</td><td>{% if row.last_payment_date %}{{ row.last_payment_date|date:"d M Y" }}{% else %}-{% endif %}</td></tr>{% empty %}<tr><td colspan="7">No student records match these filters.</td></tr>{% endfor %}</tbody>
             </table>
         </div>
@@ -60,8 +60,8 @@
         <h2>Payment Report</h2>
         <div class="table-responsive">
             <table class="table table-bordered">
-                <thead><tr><th>Receipt</th><th>Date</th><th>Student</th><th>Course</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th></tr></thead>
-                <tbody>{% for row in payment_rows %}<tr><td>{{ row.receipt_number }}</td><td>{{ row.payment_date|date:"d M Y" }}</td><td>{{ row.student_name }}</td><td>{{ row.course }}</td><td>{{ row.amount_paid|floatformat:2 }}</td><td>{{ row.payment_method }}</td><td>{{ row.transaction_id|default:"-" }}</td><td>{{ row.status }}</td></tr>{% empty %}<tr><td colspan="8">No payment records match these filters.</td></tr>{% endfor %}</tbody>
+                <thead><tr><th>Receipt</th><th>Fee month</th><th>Date</th><th>Student</th><th>Course</th><th>Amount</th><th>Method</th><th>Reference</th><th>Status</th></tr></thead>
+                <tbody>{% for row in payment_rows %}<tr><td>{{ row.receipt_number }}</td><td>{{ row.fee_month }}</td><td>{{ row.payment_date|date:"d M Y" }}</td><td>{{ row.student_name }}</td><td>{{ row.course }}</td><td>{{ row.amount_paid|floatformat:2 }}</td><td>{{ row.payment_method }}</td><td>{{ row.transaction_id|default:"-" }}</td><td>{{ row.status }}</td></tr>{% empty %}<tr><td colspan="8">No payment records match these filters.</td></tr>{% endfor %}</tbody>
             </table>
         </div>
     </section>

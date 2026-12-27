@@ -6,21 +6,20 @@ from io import BytesIO
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import IntegrityError, transaction
-from django.db.models import DecimalField, Q, Sum, Value
-from django.db.models.functions import Coalesce
+from django.db.models import Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render, reverse
 from django.utils.html import format_html
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.units import mm
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
 from students.decorators import admin_required
 from students.models import Student
+from students.ledger import accounts, prepare, ZERO
+from django.views.decorators.http import require_POST
+from django.utils import timezone
+from . import documents
 from users.models import User
 from users.audit import record_audit
 from users.models import AuditLog
@@ -61,24 +60,17 @@ def payment_add(request):
                     reverse("payment-receipt-pdf", args=[payment.pk]),
                 ),
             )
+            if request.POST.get("ledger"):
+                return redirect("fee-ledger", pk=payment.student_id)
             return redirect("student-list")
 
     return payment_page(request, form)
 
 
 def payment_page(request, form):
-    students = Student.objects.order_by("name", "student_id").annotate(
-        paid_total=Coalesce(
-            Sum("payments__amount_paid"),
-            Value(Decimal("0.00")),
-            output_field=DecimalField(max_digits=12, decimal_places=2),
-        )
-    )
-    paid_months = {}
-    for pk, label in FeePayment.objects.values_list("student_id", "month"):
-        paid_months.setdefault(pk, []).append(label)
-    for student in students:
-        student.pending_total = student.total_fee - student.paid_total
+    students = accounts(Student.objects.order_by("name", "student_id"))
+    paid_months = {s.pk: {row["label"]: {"amount": row["amount"], "paid": bool(row["payment"])}
+                          for row in s.rows} for s in students}
     return render(request, "payments/payment_form.html", {
         "form": form, "students": students, "paid_months": paid_months,
     })
@@ -119,55 +111,43 @@ def payment_receipt_pdf(request, payment_id):
     if not allowed:
         return HttpResponse("Forbidden", status=403)
 
-    buffer = BytesIO()
-    doc = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        rightMargin=18 * mm,
-        leftMargin=18 * mm,
-        topMargin=18 * mm,
-        bottomMargin=18 * mm,
-    )
-    styles = getSampleStyleSheet()
-    story = []
-    story.append(Paragraph("FeeFlow", styles["Title"]))
-    story.append(Paragraph("STUDENT FEE MANAGEMENT SYSTEM", styles["Heading2"]))
-    story.append(Paragraph("Debasis Kamila", styles["Heading3"]))
-    story.append(Spacer(1, 12))
-    story.append(Paragraph("PAYMENT RECEIPT", styles["Heading1"]))
-    story.append(Spacer(1, 8))
-    data = [
-        ("Receipt No:", payment.receipt_number),
-        ("Payment Date:", payment.payment_date.strftime("%d %B %Y")),
-        ("Student Name:", payment.student.name),
-        ("Student ID:", payment.student.student_id),
-        ("Course:", payment.student.course),
-        ("Email:", payment.student.email),
-        ("Phone:", payment.student.phone),
-        ("Fee Month:", payment.month),
-        ("Amount Paid:", f"₹{payment.amount_paid:,.2f}"),
-        ("Payment Method:", payment.payment_method or "Cash"),
-        ("Transaction ID:", payment.transaction_id or "—"),
-        ("Remarks:", payment.remarks or "—"),
-        ("Total Fee:", f"₹{payment.student.total_fee:,.2f}"),
-        ("Previously Paid:", f"₹{payment.previous_paid:,.2f}"),
-        ("This Payment:", f"₹{payment.amount_paid:,.2f}"),
-        ("Total Paid:", f"₹{payment.total_paid_after_payment:,.2f}"),
-        ("Remaining Balance:", f"₹{payment.remaining_balance:,.2f}"),
-        ("Payment Status:", payment.payment_status),
-    ]
-    for label, value in data:
-        story.append(Paragraph(f"<b>{label}</b> {value}", styles["BodyText"]))
-    story.append(Spacer(1, 18))
-    story.append(Paragraph("Thank you.", styles["BodyText"]))
-    story.append(Paragraph("Debasis Kamila", styles["BodyText"]))
-    story.append(Paragraph("FeeFlow Student Fee Management System", styles["BodyText"]))
-    doc.build(story)
-    response = HttpResponse(buffer.getvalue(), content_type="application/pdf")
-    response["Content-Disposition"] = (
-        f'attachment; filename="FeeFlow_Receipt_{payment.receipt_number}.pdf"'
-    )
-    return response
+    return _export_response(documents.receipt(payment), "application/pdf",
+                            f"FeeFlow_Receipt_{payment.receipt_number}.pdf")
+
+
+@login_required
+@admin_required
+def fee_ledger(request, pk):
+    student = prepare(get_object_or_404(Student, pk=pk))
+    return render(request, "payments/ledger.html", {"student": student, "can_manage": True})
+
+
+@login_required
+@admin_required
+@require_POST
+@transaction.atomic
+def mark_unpaid(request, pk, payment_id):
+    student = get_object_or_404(Student.objects.select_for_update(), pk=pk)
+    payment = get_object_or_404(FeePayment.objects.select_for_update(), student=student, pk=payment_id)
+    if request.POST.get("confirm") != "yes":
+        return HttpResponse("Please confirm the correction.", status=400)
+    payment.voided_at = timezone.now()
+    payment.save(update_fields=["voided_at"])
+    Notification.objects.filter(related_payment=payment, status__in=["QUEUED", "FAILED"]).update(status="CANCELLED")
+    record_audit(request, AuditLog.Action.PAYMENT_VOIDED, target=payment,
+                 description=f"{student.student_id} · {payment.month} · {payment.receipt_number} marked unpaid")
+    messages.success(request, f"{payment.month} marked unpaid. Receipt {payment.receipt_number} cancelled.")
+    return redirect("fee-ledger", pk=pk)
+
+
+@login_required
+def statement_pdf(request, pk):
+    students = Student.objects.all()
+    if request.user.role not in (User.Role.ADMIN, User.Role.TEACHER):
+        students = students.filter(user=request.user)
+    student = prepare(get_object_or_404(students, pk=pk))
+    return _export_response(documents.statement(student), "application/pdf",
+                            f"FeeFlow_Statement_{student.student_id}.pdf")
 
 
 def build_receipt_context(payment):
@@ -236,6 +216,12 @@ def notification_retry(request, pk):
     notification = get_object_or_404(
         Notification.objects.select_related("student", "related_payment"), pk=pk
     )
+    if notification.notification_type == Notification.NotificationType.FEE_REMINDER and notification.student.pending <= 0:
+        messages.info(request, "No outstanding monthly fees.")
+        return redirect("notification-history")
+    if notification.related_payment_id and notification.related_payment.voided_at:
+        messages.error(request, "This receipt has been cancelled.")
+        return redirect("notification-history")
     if notification.status != Notification.Status.FAILED:
         messages.info(request, "Only failed notifications can be retried.")
         return redirect("notification-history")
@@ -276,48 +262,40 @@ def build_report_context(request):
     if date_to:
         filters &= Q(payment_date__lte=date_to)
 
-    payment_list = list(FeePayment.objects.select_related("student").filter(filters).order_by("-payment_date", "-pk"))
-    if selected_payment_status:
-        payment_list = [
-            payment for payment in payment_list
-            if payment.payment_status == selected_payment_status.upper()
-        ]
+    payment_list = list(FeePayment.objects.select_related("student").filter(filters).order_by("fee_period", "student__name", "payment_date", "pk"))
 
     students = Student.objects.filter(
         **({"pk": selected_student_id} if selected_student_id else {}),
         **({"course": selected_course} if selected_course else {}),
     ).order_by("name")
-    payments_by_student = {}
-    for payment in payment_list:
-        payments_by_student.setdefault(payment.student_id, []).append(payment)
-
-    student_rows = []
-    for student in students:
-        student_payments = payments_by_student.get(student.pk, [])
-        paid_total = sum((payment.amount_paid for payment in student_payments), Decimal("0.00"))
-        student_rows.append({
-            "id": student.pk,
-            "name": student.name,
-            "student_id": student.student_id,
-            "course": student.course,
-            "total_fee": student.total_fee,
-            "paid_total": paid_total,
-            "pending_total": max(student.total_fee - paid_total, Decimal("0.00")),
-            "last_payment_date": student_payments[0].payment_date if student_payments else None,
-        })
-
-    total_fees = sum((row["total_fee"] for row in student_rows), Decimal("0.00"))
-    total_collected = sum((payment.amount_paid for payment in payment_list), Decimal("0.00"))
+    students = accounts(students)
+    if selected_payment_status:
+        def balance_status(s):
+            if not s.rows:
+                return ""
+            if not s.unpaid:
+                return "PAID"
+            return "PARTIAL" if s.paid_count else "PENDING"
+        students = [s for s in students if balance_status(s) == selected_payment_status.upper()]
+        selected = {s.pk for s in students}
+        payment_list = [p for p in payment_list if p.student_id in selected]
+    student_rows = [{
+        "id": s.pk, "name": s.name, "student_id": s.student_id, "course": s.course,
+        "total_fee": s.billed, "paid_total": s.paid_total, "pending_total": s.pending_total,
+        "last_payment_date": max((p.payment_date for p in s.payments.all()), default=None),
+        "unpaid": ", ".join(r["label"] for r in s.unpaid),
+    } for s in students]
+    total_fees = sum((s.billed for s in students), ZERO)
+    total_collected = sum((p.amount_paid for p in payment_list), ZERO)
     status_rows = [
-        {"label": "Paid", "total": sum(payment.payment_status == "PAID" for payment in payment_list)},
-        {"label": "Partial", "total": sum(payment.payment_status == "PARTIAL" for payment in payment_list)},
-        {"label": "Unpaid", "total": sum(payment.payment_status == "PENDING" for payment in payment_list)},
+        {"label": "Paid", "total": sum(s.paid_count for s in students)},
+        {"label": "Unpaid", "total": sum(len(s.unpaid) for s in students)},
     ]
 
     monthly_totals = {}
     course_totals = {}
     method_totals = {}
-    for payment in payment_list:
+    for payment in sorted(payment_list, key=lambda p: p.payment_date):
         monthly_totals[payment.payment_date.strftime("%B %Y")] = monthly_totals.get(
             payment.payment_date.strftime("%B %Y"), Decimal("0.00")
         ) + payment.amount_paid
@@ -347,10 +325,10 @@ def build_report_context(request):
         "report_total_students": len(student_rows),
         "report_total_fees": total_fees,
         "report_collected": total_collected,
-        "report_pending": max(total_fees - total_collected, Decimal("0.00")),
-        "report_fully_paid": sum(row["paid_total"] >= row["total_fee"] for row in student_rows),
+        "report_pending": sum((s.pending_total for s in students), ZERO),
+        "report_fully_paid": sum(bool(s.rows) and not s.unpaid for s in students),
         "report_partially_paid": sum(Decimal("0.00") < row["paid_total"] < row["total_fee"] for row in student_rows),
-        "report_unpaid": sum(row["paid_total"] == Decimal("0.00") for row in student_rows),
+        "report_unpaid": sum(bool(s.unpaid) and not s.paid_count for s in students),
         "monthly_collections": [{"label": label, "total": total} for label, total in monthly_totals.items()],
         "course_collections": [{"label": label, "total": total} for label, total in sorted(course_totals.items(), key=lambda item: item[1], reverse=True)],
         "method_collections": [{"label": label, "total": total} for label, total in sorted(method_totals.items(), key=lambda item: item[1], reverse=True)],
@@ -406,7 +384,7 @@ def reports_excel(request):
     summary.append(["Generated", date.today()])
     summary.append([])
     summary.append(["Metric", "Value"])
-    for label, value in (("Total Students", context["report_total_students"]), ("Total Fees", context["report_total_fees"]), ("Total Collected", context["report_collected"]), ("Total Pending", context["report_pending"]), ("Fully Paid", context["report_fully_paid"]), ("Partially Paid", context["report_partially_paid"]), ("Unpaid", context["report_unpaid"])):
+    for label, value in (("Total Students", context["report_total_students"]), ("Fees billed", context["report_total_fees"]), ("Total Collected", context["report_collected"]), ("Total Pending", context["report_pending"]), ("Fully Paid", context["report_fully_paid"]), ("Partially Paid", context["report_partially_paid"]), ("Unpaid", context["report_unpaid"])):
         summary.append([label, value])
     summary.append([])
     summary.append(["Applied Filter", "Value"])
@@ -415,7 +393,7 @@ def reports_excel(request):
     _style_sheet(summary, 2, header_rows=(4, 13))
 
     student_sheet = workbook.create_sheet("Student Fee Report")
-    student_sheet.append(["Student", "Student ID", "Course", "Total Fee", "Collected", "Pending", "Last Payment"])
+    student_sheet.append(["Student", "Student ID", "Course", "Billed", "Collected", "Pending", "Last Payment"])
     for row in context["student_rows"]:
         student_sheet.append([row["name"], row["student_id"], row["course"], row["total_fee"], row["paid_total"], row["pending_total"], row["last_payment_date"]])
     _style_sheet(student_sheet, 7, money_columns=(4, 5, 6), date_columns=(7,))
@@ -460,27 +438,7 @@ def _style_sheet(sheet, column_count, money_columns=(), date_columns=(), header_
 @admin_required
 def reports_pdf(request):
     context = build_report_context(request)
-    buffer = BytesIO()
-    document = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=12 * mm, leftMargin=12 * mm, topMargin=12 * mm, bottomMargin=12 * mm)
-    styles = getSampleStyleSheet()
-    story = [Paragraph("FeeFlow", styles["Title"]), Paragraph("Student Fee Management System", styles["Heading2"]), Paragraph("Financial Report", styles["Heading1"]), Paragraph(f"Generated: {date.today().strftime('%d %B %Y')}", styles["BodyText"]), Spacer(1, 8)]
-    story.append(Paragraph("Applied Filters", styles["Heading3"]))
-    story.append(Paragraph(" | ".join(f"{label}: {value}" for label, value in context["applied_filters"]), styles["BodyText"]))
-    story.append(Spacer(1, 8))
-    story.append(Paragraph("Summary", styles["Heading3"]))
-    story.append(Table([["Total Students", "Total Fees", "Collected", "Pending"], [context["report_total_students"], f'{context["report_total_fees"]:.2f}', f'{context["report_collected"]:.2f}', f'{context["report_pending"]:.2f}']], repeatRows=1, style=TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#17324D"), ("TEXTCOLOR", (0, 0), (-1, 0), "white"), ("GRID", (0, 0), (-1, -1), 0.25, "#CCCCCC"), ("ALIGN", (0, 0), (-1, -1), "CENTER")])) )
-    story.append(Spacer(1, 10))
-    story.append(Paragraph("Student Fee Report", styles["Heading3"]))
-    student_data = [["Student", "ID", "Course", "Total", "Collected", "Pending"]]
-    student_data.extend([[row["name"], row["student_id"], row["course"], f'{row["total_fee"]:.2f}', f'{row["paid_total"]:.2f}', f'{row["pending_total"]:.2f}'] for row in context["student_rows"]])
-    story.append(Table(student_data, repeatRows=1, style=TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#17324D"), ("TEXTCOLOR", (0, 0), (-1, 0), "white"), ("GRID", (0, 0), (-1, -1), 0.25, "#CCCCCC"), ("FONTSIZE", (0, 0), (-1, -1), 7)])))
-    story.append(Spacer(1, 10))
-    story.append(Paragraph("Payment Report", styles["Heading3"]))
-    payment_data = [["Receipt", "Date", "Student", "Course", "Amount", "Method", "Reference"]]
-    payment_data.extend([[row["receipt_number"], row["payment_date"].strftime("%d %b %Y"), row["student_name"], row["course"], f'{row["amount_paid"]:.2f}', row["payment_method"], row["transaction_id"]] for row in context["payment_rows"]])
-    story.append(Table(payment_data, repeatRows=1, style=TableStyle([("BACKGROUND", (0, 0), (-1, 0), "#17324D"), ("TEXTCOLOR", (0, 0), (-1, 0), "white"), ("GRID", (0, 0), (-1, -1), 0.25, "#CCCCCC"), ("FONTSIZE", (0, 0), (-1, -1), 7)])))
-    document.build(story)
-    return _export_response(buffer.getvalue(), "application/pdf", "FeeFlow_Report.pdf")
+    return _export_response(documents.report(context), "application/pdf", "FeeFlow_Report.pdf")
 
 
 @login_required

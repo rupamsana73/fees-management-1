@@ -42,7 +42,7 @@ class RecoveryTests(TestCase):
         from payments.notifications import send_payment_confirmation, send_fee_reminder
         from payments.models import FeePayment, Notification
         from students.utils import create_student_with_account
-        st,_,_=create_student_with_account(dict(name="Test",email="st@example.invalid",total_fee=1000))
+        st,_,_=create_student_with_account(dict(name="Test",email="st@example.invalid",monthly_fee=100,admission_date="2026-01-01"))
         payment=FeePayment.objects.create(student=st,amount_paid=100,month="April")
         st.refresh_from_db()
         self.assertEqual(send_payment_confirmation(payment).status,"QUEUED")
