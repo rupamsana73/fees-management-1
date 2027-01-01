@@ -3,11 +3,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const backdrop = document.querySelector("[data-sidebar-backdrop]");
     const toggle = document.querySelector("[data-sidebar-toggle]");
     const collapseToggle = document.querySelector("[data-sidebar-collapse]");
-    const progress = document.createElement("div");
-    progress.className = "nav-progress";
-    progress.setAttribute("aria-hidden", "true");
-    document.body.appendChild(progress);
-
     const closeSidebar = () => {
         sidebar?.classList.remove("is-open");
         backdrop?.classList.remove("is-visible");
@@ -72,22 +67,6 @@ document.addEventListener("DOMContentLoaded", () => {
             menu.removeAttribute("open");
             menu.querySelector("summary")?.focus();
         });
-    });
-
-    document.querySelectorAll("a[href]").forEach((link) => {
-        link.addEventListener("click", (event) => {
-            if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ||
-                link.target || link.hasAttribute("download")) return;
-            const target = new URL(link.href, window.location.href);
-            if (target.origin !== window.location.origin || target.href === window.location.href ||
-                target.pathname.includes("/export/") || target.pathname.endsWith("/pdf/")) return;
-            progress.classList.remove("is-complete");
-            progress.classList.add("is-loading");
-        });
-    });
-    window.addEventListener("pageshow", () => {
-        progress.classList.remove("is-loading");
-        progress.classList.add("is-complete");
     });
 
     document.querySelectorAll("form").forEach((form) => {

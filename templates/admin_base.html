@@ -14,6 +14,8 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="{% static 'css/admin.css' %}" rel="stylesheet">
     {% block extra_head %}{% endblock %}
+    <link href="{% static 'css/motion.css' %}" rel="stylesheet">
+    <script defer src="{% static 'js/motion.js' %}"></script>
 </head>
 <body class="admin-body">
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -105,11 +107,7 @@
                 </div>
             </header>
             <main class="admin-content" id="main-content" tabindex="-1">
-                {% if messages %}
-                    {% for message in messages %}
-                        <div class="alert {% if message.level_tag == 'error' %}alert-danger{% elif message.level_tag == 'warning' %}alert-warning{% elif message.level_tag == 'success' %}alert-success{% else %}alert-info{% endif %} admin-alert" role="alert">{{ message }}</div>
-                    {% endfor %}
-                {% endif %}
+                {% include "notices.html" %}
                 {% block content %}{% endblock %}
             </main>
         </div>

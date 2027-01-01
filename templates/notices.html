@@ -1,0 +1,7 @@
+{% for message in messages %}
+<div class="ff-notice ff-{{ message.level_tag }}" role="{% if message.level_tag == 'error' or message.level_tag == 'warning' %}alert{% else %}status{% endif %}">
+    <span class="ff-symbol" aria-hidden="true">{% if message.level_tag == 'success' %}✓{% elif message.level_tag == 'info' %}i{% else %}!{% endif %}</span>
+    <div>{{ message }}</div>
+    <button type="button" hidden aria-label="Dismiss notification">×</button>
+</div>
+{% endfor %}

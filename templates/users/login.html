@@ -20,6 +20,11 @@
 <script>
 (() => {
     const intro = document.currentScript.previousElementSibling;
+    try {
+        const opened = Number(sessionStorage.getItem('ff_opened'));
+        sessionStorage.removeItem('ff_opened');
+        if (Date.now() - opened < 20000) { intro.remove(); return; }
+    } catch {}
     const skip = () => intro.remove();
     intro.addEventListener("pointerdown", skip, {once:true});
     document.addEventListener("keydown", skip, {once:true});

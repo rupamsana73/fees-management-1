@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opening FeeFlow</title>
+<link rel="icon" href="/static/img/feeflow-mark.svg">
+<script>
+try { document.documentElement.dataset.theme = localStorage.getItem('feeflow-theme') || 'system'; } catch {}
+</script>
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#182040,#eef0ff);--muted:light-dark(#596180,#b3bbd8);--bg:light-dark(#f8f9ff,#0d1020)}
+[data-theme=dark]{color-scheme:dark}[data-theme=light]{color-scheme:light}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;text-align:center;background:#14182b;background:radial-gradient(ellipse at 40% 30%,#7261fc20,transparent 55%),radial-gradient(ellipse at 78% 90%,#13ceb315,transparent 55%),var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{padding:22px} .orbit{margin:0 auto 42px;position:relative;width:76px;height:76px}
+.orbit:before,.orbit:after{content:"";position:absolute;border:1px solid #8b83ff48;inset:-15px;border-radius:36%;transform:rotate(15deg);animation:turn 9s linear infinite}
+.orbit:after{inset:-24px;border-color:#7890ff30;border-top:3px solid #7971ff;border-bottom:3px solid #26cdb3;animation:turn 3s linear infinite reverse}
+img{border-radius:30%;box-shadow:0 10px 36px #6351df44;animation:breathe 2.4s ease-in-out infinite}
+small{font-size:11px;letter-spacing:.24em;font-weight:700;text-transform:uppercase;color:var(--muted)}
+h1{font-size:clamp(44px,7vw,60px);letter-spacing:-.065em;margin:0 0 22px;line-height:1.2}
+span{color:light-dark(#524ecf,#aaa7ff)}
+.track{margin:auto;width:172px;background:#8189bd33;border-radius:9px;height:4px;overflow:hidden}
+.track:after{content:"";display:block;width:55%;height:100%;background:linear-gradient(90deg,#7769ff,#24ccaf);border-radius:inherit;animation:slide 1.25s ease-in-out infinite alternate}
+p{color:var(--muted);font-size:14px;max-width:32ch;margin:20px auto 0;line-height:1.6}
+button,a{display:inline-block;background:#514ece;color:white;border:0;font:inherit;border-radius:12px;padding:12px 20px;margin-top:18px;cursor:pointer}
+[hidden]{display:none}
+@keyframes turn{to{transform:rotate(375deg)}}@keyframes slide{to{transform:translateX(82%)}}@keyframes breathe{50%{transform:scale(.94)}}
+@media(prefers-reduced-motion:reduce){*,*:after,*:before{animation:none!important}}
+</style>
+</head>
+<body><main>
+<div class="orbit"><img src="/static/img/feeflow-mark.svg" alt="" width="76" height="76"></div>
+<small>Welcome to</small><h1>Fee<span>Flow</span></h1>
+<div class="track"></div>
+<p role="status">Opening your workspace…</p>
+<button hidden onclick="location.reload()">Try again</button>
+<noscript><a href="?ff_direct=1">Continue to FeeFlow</a></noscript>
+</main>
+<script>
+(async () => {
+    const message = document.querySelector('[role=status]');
+    const start = Date.now();
+    const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const slow = setTimeout(() => message.textContent = 'Starting FeeFlow. This can take a minute after a break.', 4500);
+    while (Date.now() - start < 90000) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 11000);
+        try {
+            const response = await fetch('/health/revision/', {
+                signal:controller.signal, cache:'no-store', redirect:'error', credentials:'omit'
+            });
+            if (response.ok && /^[a-f0-9]{40}$/.test((await response.text()).trim())) {
+                clearTimeout(slow);
+                message.textContent = 'Ready';
+                const url = new URL(location.href);
+                if (url.pathname === '/static/start.html') url.pathname = '/login/';
+                document.cookie = 'ff_ready=1; Path=/; Max-Age=480; Secure; SameSite=Lax';
+                if (!document.cookie.split('; ').includes('ff_ready=1')) url.searchParams.set('ff_direct','1');
+                try { sessionStorage.setItem('ff_opened',Date.now()); } catch {}
+                if (url.href === location.href) location.reload();
+                else location.replace(url.href);
+                return;
+            }
+        } catch {} finally { clearTimeout(timer); }
+        await delay(2200);
+    }
+    clearTimeout(slow);
+    message.textContent = 'Unable to connect. Check your connection and try again.';
+    document.querySelector('button').hidden = false;
+})();
+</script></body></html>

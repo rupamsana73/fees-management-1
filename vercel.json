@@ -8,6 +8,34 @@
       "handle": "filesystem"
     },
     {
+      "src": "/(|login/|admin-dashboard/|student-dashboard/|students/.*|payments/(add/|months/[0-9]+/|[0-9]+/(correct|receipt)/|notifications/|reports/)|teachers/.*|my-profile/.*|payment-history/|audit-log/|forgot-password/|account/password/)",
+      "methods": [
+        "GET"
+      ],
+      "has": [
+        {
+          "type": "header",
+          "key": "sec-fetch-dest",
+          "value": "document"
+        }
+      ],
+      "missing": [
+        {
+          "type": "cookie",
+          "key": "ff_ready"
+        },
+        {
+          "type": "query",
+          "key": "ff_direct"
+        }
+      ],
+      "dest": "/static/start.html",
+      "headers": {
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer"
+      }
+    },
+    {
       "src": "/(.*)",
       "dest": "https://fees-management-1.onrender.com/$1",
       "headers": {
